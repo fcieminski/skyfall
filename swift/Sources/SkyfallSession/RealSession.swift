@@ -94,6 +94,9 @@ final class ActiveRequest: @unchecked Sendable {
     var performedSummaries: [String] = []
     /// What the user clicked while the plan was paused, and in which process.
     var userClicks: [(name: String, pid: Int32)] = []
+    /// The names of those clicks once they joined the steps done: the trace
+    /// tells them from Skyfall's own (Traces.swift).
+    var personClickedNames: [String] = []
     /// The person clicked something during an agent's step. The agent hears
     /// that, and never what it was: it may be in an app the agent must not
     /// know of.
@@ -431,6 +434,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public let liveSettings: LiveSettings
     /// The local action log (Application Support/Skyfall).
     public let actionLog: ActionLog
+    /// What the model was shown and chose, when the person turned that on
+    /// (Traces.swift). Tests set a log of their own.
+    public var traceLog: TraceLog = .shared
     /// Pause-latency samples (event -> paused and released).
     public let pauseMetrics = LivePauseMetrics()
     /// Tests: injected event poster instead of real CGEvents.
@@ -1615,9 +1621,24 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// The session's model, loading it when nothing has yet. `nil` when the
     /// load failed: the cascade then spawns its own and reports the error.
     private func readyModel() async -> (any Model)? {
-        if let modelOverride { return modelOverride }
+        if let modelOverride { return traced(modelOverride) }
         warmModel()
-        return await warmedModelOrWaiting()
+        return traced(await warmedModelOrWaiting())
+    }
+
+    /// The same model behind a wrapper that writes down what it is asked,
+    /// while traces are on. The wrapper lives as long as its request: the
+    /// session keeps none, so a model that is exchanged is still let go.
+    private func traced(_ model: (any Model)?) -> (any Model)? {
+        guard let model, traceLog.isOn else { return model }
+        return TracingModel(model, log: traceLog)
+    }
+
+    /// The first line of a request in the trace log, once its app is known.
+    /// An agent's step and the practice request are not the person's requests.
+    private func traceBeginning(of active: ActiveRequest, in target: TargetInfo) {
+        guard active.agent == nil, !active.previewOnly else { return }
+        traceLog.record(TraceRecord(.request, text: active.info.text, app: target.pid > 0 ? target.appName : nil))
     }
 
     /// Decide one request on a walked tree. The rule stages run first and
@@ -2429,6 +2450,17 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             $0.paused = false
         }
         vadDebugLog("finish \(status): \(active.info.id.prefix(8)) \(active.info.text.prefix(30))")
+        if active.agent == nil, !active.previewOnly {
+            // Clicks during a pause that was never resumed are the person's too.
+            let (steps, clicked) = active.withLock {
+                ($0.performedSummaries, $0.personClickedNames + $0.userClicks.map { $0.name })
+            }
+            traceLog.record(TraceRecord(
+                .outcome, text: active.info.text,
+                answer: seal == "live-done" && status == .completed ? TraceRecord.done : status.rawValue,
+                steps: TraceRecord.kept(steps: steps), personClicked: clicked
+            ))
+        }
         // An agent's request is no conversation with the person.
         if voiceSettings.activation == .wakePhrase {
             stayAwake(forMs: active.agent == nil ? voiceSettings.staysAwakeSeconds * 1000 : 0)
@@ -2540,6 +2572,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             timings = precomputed.timings
             decision = precomputed.decision
             emitTarget(target)
+            // What the model was asked while this was being said comes before
+            // this line in the trace; it is joined to the request by its words.
+            traceBeginning(of: active, in: target)
         } else {
             // The target chip: frontmost app, window title; the thumbnail
             // arrives as an update, off the decision path.
@@ -2549,6 +2584,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 target = await TargetReader.read(excludePid: ownPid)
             }
             emitTarget(target)
+            traceBeginning(of: active, in: target)
             send(.statusText("Finding target…"))
             send(.progress(0.2))
             if checkCancelled() { return }
@@ -2989,6 +3025,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 $0.personClicked = true
             } else {
                 $0.performedSummaries += steps
+                $0.personClickedNames += clicks.map { $0.name }
             }
             if $0.screenFollowUp {
                 $0.plan = []

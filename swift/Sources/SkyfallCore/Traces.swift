@@ -20,9 +20,9 @@ import Foundation
 // they corrected by clicking another control, into rows in the prompt the
 // model is trained on.
 //
-// The file holds the names of the controls on the screen, so it is as private
-// as the screen was. No screenshot, no text of a window and no typed text is
-// written.
+// The file holds the person's requests and the names of the controls on the
+// screen, so it is as private as the screen was. No screenshot, no text of a
+// window and none of the text Skyfall typed is written.
 // ---------------------------------------------------------------------------
 
 public struct TraceElement: Codable, Sendable, Equatable {
@@ -64,6 +64,12 @@ public struct TraceRecord: Codable, Sendable, Equatable {
 
     /// The outcome of a request whose steps were all carried out.
     public static let done = "done"
+
+    /// The steps as the trace keeps them: a click with its control, anything
+    /// else by its verb alone, so that no typed text and no address is written.
+    public static func kept(steps: [String]) -> [String] {
+        steps.map { $0.hasPrefix("click ") ? $0 : String($0.prefix { $0 != " " }) }
+    }
 
     public init(
         _ kind: Kind, text: String, time: Date = Date(), app: String? = nil, elements: [TraceElement]? = nil,
@@ -145,7 +151,19 @@ public final class TraceLog: @unchecked Sendable {
     public func records() -> [TraceRecord] {
         lock.lock()
         defer { lock.unlock() }
-        guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return [] }
+        return Self.read(fileURL, decoder: decoder)
+    }
+
+    /// The lines of any trace file: a copy, or one from another Mac. A line
+    /// that is no trace, or one of a later version, is left out.
+    public static func read(_ url: URL) -> [TraceRecord] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return read(url, decoder: decoder)
+    }
+
+    private static func read(_ url: URL, decoder: JSONDecoder) -> [TraceRecord] {
+        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
         return text.split(separator: "\n", omittingEmptySubsequences: true).compactMap { line in
             try? decoder.decode(TraceRecord.self, from: Data(line.utf8))
         }
@@ -318,6 +336,22 @@ public struct TraceSummary: Sendable, Equatable {
             }
         }
         return summary
+    }
+
+    /// What `skyfall traces summary` prints: all apps, each app, and how
+    /// many rows the requests give for a fine-tune.
+    public static func report(_ episodes: [TraceEpisode]) -> String {
+        func line(_ name: String, _ summary: TraceSummary) -> String {
+            "\(name): \(summary.requests) requests, \(summary.leftToFinish) left to finish, "
+                + "\(summary.corrected) corrected, \(summary.other) ended another way, "
+                + "\(summary.disagreed) picks that changed with the order"
+        }
+        var lines = [line("All apps", of(episodes))]
+        lines += byApp(episodes).map { line($0.app.isEmpty ? "(no app)" : $0.app, $0.summary) }
+        let rows = episodes.flatMap(\.trainingRows)
+        let corrected = rows.filter { $0.source == .corrected }.count
+        lines.append("Training rows: \(rows.count - corrected) confirmed, \(corrected) corrected")
+        return lines.joined(separator: "\n")
     }
 
     /// One summary for each app, the app with the most requests first.

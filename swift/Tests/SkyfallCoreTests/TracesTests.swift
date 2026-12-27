@@ -293,6 +293,14 @@ private final class CountingModel: Model {
         #expect(episodes[4].trainingRows.isEmpty)
     }
 
+    @Test("Of the steps only clicks are kept whole: no typed text and no address is written")
+    func keptSteps() {
+        #expect(TraceRecord.kept(steps: [
+            "click Share", "type \"my secret\" into Body", "open https://example.com/private in Safari",
+            "press Command T", "click Wi-Fi (Network)",
+        ]) == ["click Share", "type", "open", "press", "click Wi-Fi (Network)"])
+    }
+
     @Test("The summary counts how requests ended, for all apps and for each")
     func summary() {
         let episodes = TraceEpisode.all(in: story)
@@ -302,5 +310,21 @@ private final class CountingModel: Model {
         let apps = TraceSummary.byApp(episodes)
         #expect(apps.map(\.app) == ["Finder", "Notepad"])
         #expect(apps.map(\.summary.requests) == [3, 2])
+        #expect(TraceSummary.report(episodes) == """
+            All apps: 5 requests, 2 left to finish, 1 corrected, 2 ended another way, 1 picks that changed with the order
+            Finder: 3 requests, 1 left to finish, 0 corrected, 2 ended another way, 0 picks that changed with the order
+            Notepad: 2 requests, 1 left to finish, 1 corrected, 0 ended another way, 1 picks that changed with the order
+            Training rows: 1 confirmed, 1 corrected
+            """)
+    }
+
+    @Test("A copy of the file is read like the file itself")
+    func readsACopy() throws {
+        let log = makeLog()
+        story.forEach(log.record)
+        let copy = log.url.deletingLastPathComponent().appendingPathComponent("copy.jsonl")
+        try FileManager.default.copyItem(at: log.url, to: copy)
+        #expect(TraceLog.read(copy) == story)
+        #expect(TraceLog.read(copy.appendingPathExtension("missing")).isEmpty)
     }
 }

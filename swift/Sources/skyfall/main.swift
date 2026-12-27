@@ -14,7 +14,7 @@ struct Skyfall: AsyncParsableCommand {
         commandName: "skyfall",
         abstract: "Local-only screen agent (preview mode)",
         subcommands: [
-            Doctor.self, Plan.self, AxDump.self, Act.self, Bench.self,
+            Doctor.self, Plan.self, AxDump.self, Act.self, Bench.self, Traces.self,
         ]
     )
 }
@@ -342,3 +342,66 @@ struct BenchSpeed: ParsableCommand {
     }
 }
 
+// ---------------------------------------------------------------------------
+// skyfall traces
+// ---------------------------------------------------------------------------
+
+struct Traces: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "traces",
+        abstract: "Read the trace file of Settings › Privacy: where requests ended, and rows for a fine-tune",
+        subcommands: [TracesSummary.self, TracesExport.self]
+    )
+
+    /// The file Skyfall writes, or the one named.
+    static func records(_ file: String?) throws -> [TraceRecord] {
+        let url = file.map { URL(fileURLWithPath: $0) } ?? TraceLog.shared.url
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw ValidationError(
+                "No trace file at \(url.path). Turn traces on in Settings › Privacy and make a few requests."
+            )
+        }
+        return TraceLog.read(url)
+    }
+}
+
+struct TracesSummary: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "summary",
+        abstract: "How requests ended, for all apps and for each"
+    )
+
+    @Option(name: .long, help: "A trace file instead of the one Skyfall writes.")
+    var file: String?
+
+    func run() throws {
+        print(TraceSummary.report(TraceEpisode.all(in: try Traces.records(file))))
+    }
+}
+
+struct TracesExport: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "export",
+        abstract: "Training rows in the decide prompt, one JSON object per line"
+    )
+
+    @Option(name: .long, help: "A trace file instead of the one Skyfall writes.")
+    var file: String?
+
+    @Option(name: .long, help: "Write the rows to this file instead of printing them.")
+    var out: String?
+
+    func run() throws {
+        let rows = TraceEpisode.all(in: try Traces.records(file)).flatMap(\.trainingRows)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let lines = try rows.map { String(decoding: try encoder.encode($0), as: UTF8.self) }
+        let text = lines.joined(separator: "\n") + (lines.isEmpty ? "" : "\n")
+        if let out {
+            try text.write(to: URL(fileURLWithPath: out), atomically: true, encoding: .utf8)
+            FileHandle.standardError.write(Data("\(rows.count) rows -> \(out)\n".utf8))
+        } else {
+            print(text, terminator: "")
+        }
+    }
+}
