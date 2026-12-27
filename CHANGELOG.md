@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Model traces (off until you turn them on):** Settings › Privacy can save, for each
+  request of your own, your words, the names of the controls on the screen, the one the
+  model picked and how the request ended. The file stays on this Mac and only you can read
+  it; no screenshot, no text of a window and nothing Skyfall typed is saved.
+  `skyfall traces summary` shows how requests ended in each app, and `skyfall traces export`
+  turns the requests you let finish, and the controls you clicked yourself instead of the
+  model's pick, into rows for a fine-tune.
 - **"Ignore sound from this Mac" works with any microphone:** until now it did nothing with a
   USB or Bluetooth microphone chosen in Settings. Skyfall now takes most of a video or of
   its own replies out of that microphone's sound itself, on this Mac. Speak louder than the

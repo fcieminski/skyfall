@@ -128,7 +128,8 @@ a list of apps Skyfall never opens, clicks or types in, whatever the policy; it 
 still read them. Voice picks when Skyfall listens (always, after "Hey Skyfall", or
 while ⌥Space is held), the microphone (with its level), whether to ignore sound from this Mac, the language
 for Apple SpeechAnalyzer, and the voice and speed of spoken replies. Privacy turns the action
-history off, limits how long it is kept, and clears it.
+history off, limits how long it is kept, and clears it. It can also save [traces](#traces) of
+what the model saw and chose, which is off until you turn it on.
 It also has the update check: at launch and once a day Skyfall asks GitHub for a
 newer release, and installs it only after a click on Update and Relaunch. It asks Hugging
 Face for a newer language model too: a blue dot on the menu bar icon and Settings › Models
@@ -219,6 +220,9 @@ skyfall act --tasks-file tasks.txt --json # one warm model for a batch
 skyfall bench everyday [--json] [--out PATH]
 skyfall bench speed --runs N --seed 1
 skyfall bench tasks [--split dev|test|heldout|fresh] [--only ID] [--after-another] [--verbose] [--out PATH]
+skyfall traces summary [--file PATH]      # how requests ended, for each app
+skyfall traces export [--file PATH] [--out PATH]
+                                          # rows for a fine-tune, as JSONL
 ```
 
 ## Decision cascade
@@ -561,6 +565,42 @@ A 17-task evaluation (`scripts/eval_cascade.sh`, against
 `tests/fixtures/safari_tree.txt`) reproduces the full cascade table: correct
 picks, fallthroughs, abstentions, the confirmation check and per-stage
 latency.
+
+## Traces
+
+The benchmarks say how the model does on screens made for them. Traces say how it
+does on yours. Settings › Privacy › Model traces is off until you turn it on. Then
+Skyfall writes one line for each thing the model is asked during a request of your
+own, to `~/Library/Application Support/Skyfall/traces.jsonl`, a file only you can
+read:
+
+- **request:** your words and the app in front.
+- **route, decide, shuffled, verify:** the kind of step the model chose; the controls
+  it was shown, in the order of the prompt, and its pick; its pick from the same
+  controls in another order; whether it thought a control does what was asked.
+- **outcome:** how the request ended, the steps done, and the controls you clicked
+  yourself while it was paused.
+
+The file holds your requests and the names of the controls on the screen, so it is
+as private as the screen was. No screenshot, no text of a window and none of the
+text Skyfall typed is written, and of the steps only clicks keep their control. It
+stays on this Mac, never grows past 8 MB (the older half goes first), and Settings
+deletes it. The steps of a coding agent are not traced.
+
+`skyfall traces summary` counts how requests ended, for all apps and for each: left
+to finish, corrected by your own click, or ended another way, and how often the same
+controls in another order gave another pick. `skyfall traces export` writes rows for
+a fine-tune, in the decide prompt the model is trained on (`Traces.swift`):
+
+- A pick that Skyfall clicked in a request you let finish counts as right. That is
+  weak evidence: not stopping is not the same as agreeing.
+- A control you clicked yourself during a pause is the answer, when the model had
+  picked another one from a list that shows exactly one control of that name.
+- A request you stopped gives no row: the pick may have been wrong, but nobody
+  said what was right.
+
+A correction is only seen while a request is paused. Saying no to a proposal and
+then clicking the right control yourself is not recorded yet.
 
 ## Repository layout
 

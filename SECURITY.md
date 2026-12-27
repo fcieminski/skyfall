@@ -14,6 +14,9 @@ and no network use except model downloads and update checks.
 - **Nothing leaves the machine.** Screen frames, prompts, transcripts and
   action logs stay on the Mac. The app never appears in its own screen
   captures (both panels are `.sharingType .none`).
+- **Model traces are off by default.** When the user turns them on, the
+  requests and the names of the controls the model was shown go to a local
+  file that only the user can read (mode 600). Nothing sends it anywhere.
 
 ## Permissions
 
