@@ -193,6 +193,13 @@
 "history.open" = "Otwórz historię…";
 "history.save" = "Zapisuj historię";
 "history.save.detail" = "Twoje polecenia i to, co zrobił Skyfall. Wyłączenie zachowuje dotychczasowe wpisy.";
+"traces.delete" = "Usuń…";
+"traces.deleteAll" = "Usunąć plik śladów?";
+"traces.file" = "Plik śladów";
+"traces.note" = "Zostaje na tym Macu, w pliku, który możesz czytać tylko Ty. Nie zapisuje zrzutów ekranu, tekstu okien ani tego, co wpisał Skyfall. Pokazuje, gdzie model się gubi, i da się zamienić na przykłady treningowe.";
+"traces.save" = "Zapisuj, co model widział i co wybrał";
+"traces.save.detail" = "Dla każdego polecenia: Twoje słowa, nazwy kontrolek na ekranie, ta, którą wybrał model, i to, jak polecenie się skończyło. Wyłączone, dopóki tego nie włączysz.";
+"traces.title" = "Ślady modelu";
 "permissions.accessibility" = "Dostępność";
 "permissions.accessibility.detail" = "Pozwala Skyfall odczytywać okna, klikać i pisać.";
 "permissions.allow" = "Pozwól…";

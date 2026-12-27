@@ -738,6 +738,61 @@ struct ReplyVoiceRows: View {
 
 // MARK: - Privacy
 
+/// Settings › Privacy: whether what the model saw and chose is written down
+/// (Traces.swift), and the file it goes to.
+struct TracesSection: View {
+    @Environment(\.l10n) private var l10n
+    let log: TraceLog
+    @State private var saves = UserDefaults.standard.bool(forKey: TraceLog.enabledKey)
+    @State private var exists = false
+    @State private var asking = false
+
+    init(log: TraceLog = .shared) {
+        self.log = log
+    }
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { saves },
+                set: {
+                    saves = $0
+                    UserDefaults.standard.set($0, forKey: TraceLog.enabledKey)
+                }
+            )) {
+                Text(l10n.string("traces.save", table: .settings))
+                Text(l10n.string("traces.save.detail", table: .settings))
+            }
+            LabeledContent(l10n.string("traces.file", table: .settings)) {
+                Button(l10n.string("history.finder", table: .settings)) {
+                    NSWorkspace.shared.activateFileViewerSelecting([log.url])
+                }
+                Button(l10n.string("traces.delete", table: .settings)) { asking = true }
+            }
+            .disabled(!exists)
+        } header: {
+            Text(l10n.string("traces.title", table: .settings))
+        } footer: {
+            Footnote(l10n.string("traces.note", table: .settings))
+        }
+        .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in reload() }
+        .alert(l10n.string("traces.deleteAll", table: .settings), isPresented: $asking) {
+            Button(l10n.string("delete", table: .settings), role: .destructive) {
+                log.clear()
+                reload()
+            }
+            Button(l10n.string("cancel", table: .settings), role: .cancel) {}
+        } message: {
+            Text(l10n.string("history.irreversible", table: .settings))
+        }
+    }
+
+    private func reload() {
+        exists = FileManager.default.fileExists(atPath: log.url.path)
+    }
+}
+
 struct HistorySections: View {
     @Environment(\.l10n) private var l10n
     let log: ActionLog

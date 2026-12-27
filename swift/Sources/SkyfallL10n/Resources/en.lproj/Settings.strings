@@ -193,6 +193,13 @@
 "history.open" = "Open History…";
 "history.save" = "Save history";
 "history.save.detail" = "Your requests and what Skyfall did. Turning it off keeps what is there.";
+"traces.delete" = "Delete…";
+"traces.deleteAll" = "Delete the trace file?";
+"traces.file" = "Trace file";
+"traces.note" = "Stays on this Mac, in a file only you can read. No screenshot, no window text and nothing Skyfall typed is saved. It shows where the model gets lost, and can be turned into training examples.";
+"traces.save" = "Save what the model saw and chose";
+"traces.save.detail" = "For each request: your words, the names of the controls on the screen, the one the model picked, and how the request ended. Off until you turn it on.";
+"traces.title" = "Model traces";
 "permissions.accessibility" = "Accessibility";
 "permissions.accessibility.detail" = "Lets Skyfall read windows, click and type.";
 "permissions.allow" = "Allow…";

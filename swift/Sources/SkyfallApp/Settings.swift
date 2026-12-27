@@ -496,7 +496,9 @@ private struct SettingsPane: View {
             case .cursor: CursorSections(look: $cursor)
             case .voice: voice
             case .agents: AgentsSections(agents: $agents, model: agentsModel)
-            case .privacy: HistorySections(log: .shared, openHistory: onOpenHistory)
+            case .privacy:
+                HistorySections(log: .shared, openHistory: onOpenHistory)
+                TracesSection()
             case .models: models
             case .about: about
             }

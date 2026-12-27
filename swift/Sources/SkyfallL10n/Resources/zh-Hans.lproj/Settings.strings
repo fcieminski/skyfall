@@ -193,6 +193,13 @@
 "history.open" = "打开历史记录…";
 "history.save" = "保存历史记录";
 "history.save.detail" = "记录你的请求和 Skyfall 执行的操作。关闭后会保留已有记录。";
+"traces.delete" = "删除…";
+"traces.deleteAll" = "删除轨迹文件？";
+"traces.file" = "轨迹文件";
+"traces.note" = "只保存在这台 Mac 上，文件只有你能读取。不保存截屏、窗口文字，也不保存 Skyfall 输入的内容。它能显示模型在哪里出错，还可以转换成训练样本。";
+"traces.save" = "保存模型看到的内容和它的选择";
+"traces.save.detail" = "每个请求都会记录：你说的话、屏幕上各控件的名称、模型选中的控件，以及请求如何结束。默认关闭，由你开启。";
+"traces.title" = "模型轨迹";
 "permissions.accessibility" = "辅助功能";
 "permissions.accessibility.detail" = "允许 Skyfall 读取窗口内容、点按和键入。";
 "permissions.allow" = "允许…";
