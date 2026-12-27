@@ -1269,6 +1269,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 voiceEngine: settings.voiceEngine
             )
             real.threshold = settings.threshold
+            // What worked before is asked for again without the model.
+            real.learnedPicks = .shared
             // Decide while the user is still finishing the sentence.
             real.speculativeDecide = true
             real.pointing = settings.pointing

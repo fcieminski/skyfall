@@ -97,6 +97,9 @@ final class ActiveRequest: @unchecked Sendable {
     /// The names of those clicks once they joined the steps done: the trace
     /// tells them from Skyfall's own (Traces.swift).
     var personClickedNames: [String] = []
+    /// The first step, when this request can teach its pick or was taught it
+    /// (LearnedPicks.swift).
+    var learnable: LearnablePick?
     /// The person clicked something during an agent's step. The agent hears
     /// that, and never what it was: it may be in an app the agent must not
     /// know of.
@@ -437,6 +440,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// What the model was shown and chose, when the person turned that on
     /// (Traces.swift). Tests set a log of their own.
     public var traceLog: TraceLog = .shared
+    /// The picks that worked before (LearnedPicks.swift). nil learns nothing
+    /// and uses nothing: the app sets its store, a test its own.
+    public var learnedPicks: LearnedPicks?
     /// Pause-latency samples (event -> paused and released).
     public let pauseMetrics = LivePauseMetrics()
     /// Tests: injected event poster instead of real CGEvents.
@@ -1641,6 +1647,21 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         traceLog.record(TraceRecord(.request, text: active.info.text, app: target.pid > 0 ? target.appName : nil))
     }
 
+    /// What this request can teach, or was taught: its whole plan is one click
+    /// on a control of the app itself, picked by the model or learned before.
+    /// A step of an agent, an answer to a question and the first part of a
+    /// longer request teach nothing.
+    private func learnablePick(_ decision: Decision, active: ActiveRequest, target: TargetInfo) -> LearnablePick? {
+        let wasLearned = decision.note == LearnedPicks.note
+        guard learnedPicks != nil, active.agent == nil, active.choice == nil, !active.previewOnly,
+            decision.stage == .model || wasLearned, !decision.isFirstPart, !decision.continues,
+            decision.actions.count == 1, case .click(let element, _, _)? = decision.actions.first,
+            !(webAreaProvider?(element) ?? isInWebArea(element)),
+            let app = LearnedPicks.app(frontAppInfo(for: target))
+        else { return nil }
+        return LearnablePick(app: app, role: element.role, label: element.label, wasLearned: wasLearned)
+    }
+
     /// Decide one request on a walked tree. The rule stages run first and
     /// need no model, so an instant command never waits for one to load or
     /// for a prefill.
@@ -1663,6 +1684,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         if let pid, let decision = menuDecision(
             task, screen: elements, frontApp: frontApp, timings: timings, totalStarted: started,
             menus: { menuCommands(pid: pid) }
+        ) {
+            publish?(decision)
+            return decision
+        }
+        // The control these very words led to in this app before, when the
+        // person let that stand twice: the same one, without the model.
+        if let learnedPicks, let decision = learnedDecision(
+            task, screen: elements, frontApp: frontApp, picks: learnedPicks, timings: timings,
+            totalStarted: started, inPage: { [webAreaProvider] in webAreaProvider?($0) ?? isInWebArea($0) }
         ) {
             publish?(decision)
             return decision
@@ -2452,14 +2482,19 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         vadDebugLog("finish \(status): \(active.info.id.prefix(8)) \(active.info.text.prefix(30))")
         if active.agent == nil, !active.previewOnly {
             // Clicks during a pause that was never resumed are the person's too.
-            let (steps, clicked) = active.withLock {
-                ($0.performedSummaries, $0.personClickedNames + $0.userClicks.map { $0.name })
+            let (steps, clicked, learnable) = active.withLock {
+                ($0.performedSummaries, $0.personClickedNames + $0.userClicks.map { $0.name }, $0.learnable)
             }
+            let done = seal == "live-done" && status == .completed
             traceLog.record(TraceRecord(
-                .outcome, text: active.info.text,
-                answer: seal == "live-done" && status == .completed ? TraceRecord.done : status.rawValue,
+                .outcome, text: active.info.text, answer: done ? TraceRecord.done : status.rawValue,
                 steps: TraceRecord.kept(steps: steps), personClicked: clicked
             ))
+            if let learnable {
+                learnedPicks?.learn(
+                    request: active.info.text, pick: learnable, done: done, steps: steps, personClicked: clicked
+                )
+            }
         }
         // An agent's request is no conversation with the person.
         if voiceSettings.activation == .wakePhrase {
@@ -2754,7 +2789,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 fail(active, Self.liveTapUnavailableMessage)
                 return
             }
+            let learnable = learnablePick(decision, active: active, target: target)
             active.withLock {
+                $0.learnable = learnable
                 $0.plan = decision.actions
                 $0.planIndex = 0
                 $0.target = target
