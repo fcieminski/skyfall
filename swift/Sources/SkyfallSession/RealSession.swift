@@ -409,6 +409,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private let modelWork = NSLock()
     /// Front-app override for the instant layer (tests).
     public var frontAppOverride: FrontAppInfo?
+    /// The person's routines: the file in Application Support in production,
+    /// a test's own list in tests.
+    public var routinesProvider: @Sendable () -> [Routine] = { Routines.load() }
     /// Confidence floor for the model stage, like `ActArgs.threshold`.
     public var threshold: Double = 0.5
     /// Optional extra confirmation for low-risk actions; high-risk actions are
@@ -554,6 +557,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     private var request: ActiveRequest?
     /// Typed while another request ran; starts as soon as that one has ended.
     private var nextRequest: String?
+    /// The steps of the running routine that have not started yet, in order.
+    /// Empty when none runs, and as soon as a step ends any other way than
+    /// done or the person says stop.
+    private var routineRest: [String] = []
     private var replyEcho = ReplyEcho()
     /// Whether the microphone can hear the replies (tests say so themselves).
     var playsAloud: () -> Bool = AudioOutputs.playAloud
@@ -749,6 +756,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     public func cancelCurrentRequest() {
         let running = withLock { () -> ActiveRequest? in
             nextRequest = nil
+            // Stop ends the whole routine, also between two of its steps.
+            routineRest = []
             return requestStopLocked()
         }
         if let running { stop(running) }
@@ -1940,7 +1949,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
         // "The Owala cup" is no whole request, but it is a whole answer.
         let answers = withLock { pendingChoice != nil } && namesChoice(stripped)
-        if !answers, pointerRequest(for: stripped) == nil, RequestGate.isFragment(stripped) || SkyfallCore.endsInCorrection(stripped) {
+        // So is the name of a routine, though it has no verb in it.
+        let whole = answers || namedRoutine(stripped) != nil
+        if !whole, pointerRequest(for: stripped) == nil, RequestGate.isFragment(stripped) || SkyfallCore.endsInCorrection(stripped) {
             holdFragment(stripped)
             return
         }
@@ -2167,7 +2178,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     @discardableResult
     private func submit(
-        _ text: String, previewOnly: Bool, asWritten: Bool, agent: AgentTask?, accepting: PendingChoice? = nil
+        _ text: String, previewOnly: Bool, asWritten: Bool, agent: AgentTask?, accepting: PendingChoice? = nil,
+        routineStep: Bool = false
     ) -> Bool {
         let given = agent == nil
             ? SkyfallCore.CustomWords.apply(text.trimmingCharacters(in: .whitespacesAndNewlines)) : text
@@ -2175,15 +2187,28 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         // "Open Notes, actually never mind."
         if trimmed != given, RequestGate.isStop(trimmed) { return false }
         guard !trimmed.isEmpty else { return false }
+        // The name of a routine stands for its steps. Only the person's own
+        // words can be one: not an agent's step, and not a step of a routine.
+        if agent == nil, !asWritten, !previewOnly, accepting == nil, let found = namedRoutine(trimmed) {
+            return startRoutine(found)
+        }
         let pointer = asWritten || pointerRequest(for: trimmed) == nil ? nil : pointerNow()
         guard let (active, speculative) = withLock({ () -> (ActiveRequest, SpeculativeJob?)? in
             if request != nil { return nil }
+            if routineStep {
+                // Stopped a moment ago: nothing of the routine is left to start.
+                guard !routineRest.isEmpty else { return nil }
+                routineRest.removeFirst()
+            } else {
+                // Any other request ends a routine that was between two steps.
+                routineRest = []
+            }
             defer { spokenPointer = nil }
             let active = ActiveRequest(
                 info: RequestInfo(id: UUID().uuidString, text: trimmed),
                 previewOnly: previewOnly,
                 // What Skyfall asked, it asked the person.
-                choice: accepting ?? (agent == nil && namesChoice(trimmed) ? pendingChoice : nil),
+                choice: accepting ?? (agent == nil && !routineStep && namesChoice(trimmed) ? pendingChoice : nil),
                 agent: agent
             )
             if pointer != nil {
@@ -2226,6 +2251,42 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
         }
         return true
+    }
+
+    // MARK: Routines
+
+    /// The routine this text is the name of. What stops a request, answers a
+    /// question or says nothing keeps its meaning, whatever a routine is called.
+    private func namedRoutine(_ text: String) -> Routine? {
+        guard !RequestGate.isStop(text), !RequestGate.isAnswer(text), !RequestGate.isFiller(text) else { return nil }
+        return Routines.named(text, in: routinesProvider())
+    }
+
+    /// Run a routine: its first step now, and each further one when the step
+    /// before it is done (`finish`). False when another request is running.
+    private func startRoutine(_ found: Routine) -> Bool {
+        let free = withLock { () -> Bool in
+            guard request == nil else { return false }
+            routineRest = found.steps
+            return true
+        }
+        guard free else {
+            vadDebugLog("routine dropped: request active")
+            return false
+        }
+        vadDebugLog("routine: \(found.name.prefix(40)), \(found.steps.count) steps")
+        return submitNextRoutineStep()
+    }
+
+    /// A step is a request as it is written: nobody corrected themselves in
+    /// it, and it is never read as the name of a routine, so none can loop.
+    /// `submit` takes it off the list, under the lock that Stop empties it under.
+    @discardableResult
+    private func submitNextRoutineStep() -> Bool {
+        guard let step = withLock({ routineRest.first }) else { return false }
+        if submit(step, previewOnly: false, asWritten: true, agent: nil, routineStep: true) { return true }
+        withLock { routineRest = [] }
+        return false
     }
 
     // MARK: Coding agents
@@ -2399,13 +2460,15 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         }
     }
 
+    /// `stepDone`: the live loop did what was asked. Only that lets a routine
+    /// go on; a question, a refusal, an action only shown or a stop ends it.
     private func finish(
         _ active: ActiveRequest, _ outcome: ResponseStatus, seal: String? = nil,
-        events: [SessionEvent] = [], explanation: ProposedAction? = nil
+        events: [SessionEvent] = [], explanation: ProposedAction? = nil, stepDone: Bool = false
     ) {
         // Publish the entire ending before admitting another request. Explicit
         // stop wins over any explanation still returning from the live loop.
-        guard let (status, next) = withLock({ () -> (ResponseStatus, String?)? in
+        guard let (status, next, goesOn) = withLock({ () -> (ResponseStatus, String?, Bool)? in
             guard request === active else { return nil }
             let stopped = active.cancelled.isSet
             let status: ResponseStatus = stopped ? .cancelled : outcome
@@ -2419,7 +2482,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             send(.state(micEnabled && mic != nil ? .listening : .micMuted))
             request = nil
             defer { nextRequest = nil }
-            return (status, nextRequest)
+            // What the person typed meanwhile goes before the rest of a routine.
+            let goesOn = stepDone && status == .completed && nextRequest == nil && !routineRest.isEmpty
+            if !goesOn { routineRest = [] }
+            return (status, nextRequest, goesOn)
         }) else { return }
         active.withLock {
             $0.pendingConfirm = false
@@ -2443,7 +2509,11 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             }
             agent.end(status, performed: performed, changed: changed, personClicked: personClicked)
         }
-        if let next { submitRequest(next) }
+        if let next {
+            submitRequest(next)
+        } else if goesOn {
+            submitNextRoutineStep()
+        }
     }
 
     private func fail(_ active: ActiveRequest, _ message: String) {
@@ -4589,7 +4659,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     ) async {
         switch outcome {
         case .done:
-            finish(active, .completed, seal: "live-done", events: [.progress(1.0), .statusText("Done")])
+            finish(
+                active, .completed, seal: "live-done", events: [.progress(1.0), .statusText("Done")],
+                stepDone: active.agent == nil
+            )
         case .asked:
             finish(active, .completed, seal: "live-asked", events: [.progress(1.0)])
         case .paused, .waitingConfirmation, .superseded:
