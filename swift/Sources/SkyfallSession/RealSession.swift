@@ -100,6 +100,9 @@ final class ActiveRequest: @unchecked Sendable {
     /// The first step, when this request can teach its pick or was taught it
     /// (LearnedPicks.swift).
     var learnable: LearnablePick?
+    /// Another control was tried after a click that changed nothing. Once for
+    /// each request: a second miss is the person's to sort out.
+    var triedAnother = false
     /// The person clicked something during an agent's step. The agent hears
     /// that, and never what it was: it may be in an app the agent must not
     /// know of.
@@ -4466,7 +4469,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
 
     /// Plan the next step of the goal on the current screen.
     private func planLiveStep(
-        _ active: ActiveRequest, goal: String, history: [String], threshold: Double? = nil
+        _ active: ActiveRequest, goal: String, history: [String], threshold: Double? = nil,
+        ineffective: [String] = []
     ) async -> LiveNextStep {
         guard let screen = await liveScreenNow(active) else {
             return .blocked("I could not read the screen.")
@@ -4478,7 +4482,7 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             try planNextStep(
                 goal: goal, done: history, elements: screen.elements,
                 appName: frontAppInfo(for: screen.target)?.name, model: model, threshold: threshold,
-                menus: { menuCommands(pid: screen.target.pid) }
+                ineffective: ineffective, menus: { menuCommands(pid: screen.target.pid) }
             )
         }) else { return .blocked("I could not plan the next step.") }
 
@@ -4573,6 +4577,37 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             ?? (isSearch(goal) ? fieldTarget(elements, task: goal) : nil)
     }
 
+    /// The model's click changed nothing on the screen: it was not the
+    /// control. Once for each request the planner picks again, as if the click
+    /// had not been made and without that control, and it has to be as sure as
+    /// of a first step. nil leaves the request to end as it always did.
+    ///
+    /// Not for a control the request names ("click Share" means Share), not
+    /// for a rule's click, and not after the person clicked something
+    /// themselves: then the last step in the history is theirs.
+    private func anotherPick(_ active: ActiveRequest, goal: String, history: [String]) async -> LiveNextStep? {
+        let missed: Element? = active.withLock {
+            guard !$0.triedAnother, $0.lastStepChanged == false, $0.agent == nil, $0.decision?.stage == .model,
+                case .click(let element, _, _)? = $0.lastAction,
+                history.last == livePerformedSummary(.click(element: element, x: 0, y: 0))
+            else { return nil }
+            $0.triedAnother = true
+            return element
+        }
+        guard let missed, screenFollowUpProvider == nil, !requestNamesElement(task: goal, element: missed) else {
+            return nil
+        }
+        send(.statusText("That changed nothing. Looking for another control…"))
+        let again = await planLiveStep(
+            active, goal: goal, history: Array(history.dropLast()), threshold: firstStepThreshold,
+            ineffective: [missed.label]
+        )
+        guard case .act(let decision) = again, case .click(let element, _, _)? = decision.actions.first,
+            element.label != missed.label
+        else { return nil }
+        return again
+    }
+
     /// After a live plan that was not a complete instant command, re-read
     /// the screen and decide the next step from the original request.
     /// Returns a terminal outcome, or nil when a new plan was installed.
@@ -4584,11 +4619,14 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             )
         }
         let lastStep = snapshot.history.last ?? "the last step"
-        send(.statusText("Looking at the screen…"))
         let next: LiveNextStep
-        if let provider = screenFollowUpProvider {
+        if let another = await anotherPick(active, goal: snapshot.goal, history: snapshot.history) {
+            next = another
+        } else if let provider = screenFollowUpProvider {
+            send(.statusText("Looking at the screen…"))
             next = await provider(snapshot.goal, snapshot.history)
         } else {
+            send(.statusText("Looking at the screen…"))
             next = await planLiveStep(active, goal: snapshot.goal, history: snapshot.history)
         }
         // Stopped meanwhile: a question nobody gets to see must not wait for an answer.

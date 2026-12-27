@@ -180,6 +180,7 @@
 "status.timeout" = "确认已超时";
 "status.acting" = "正在执行…";
 "status.continue" = "正在继续，%@";
+"status.another" = "屏幕没有变化。正在寻找其他控件…";
 "status.screen" = "正在查看屏幕…";
 "status.confirm" = "请确认是否%@";
 "status.paused" = "已暂停，%@";

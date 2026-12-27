@@ -382,10 +382,11 @@ private func phrasings(of part: String, done: [String], appName: String?) -> [St
 /// Choose the next step of `goal` on this screen. `done` holds the finished
 /// steps in history form ("click Send", `type "hello" into Body`).
 /// `threshold` is what a pick of the model has to reach. `menus` reads the
-/// app's closed menus.
+/// app's closed menus. `ineffective` names controls whose click changed
+/// nothing: the model is not offered them again.
 public func planNextStep(
     goal: String, done: [String], elements: [Element], appName: String?, model: any Model,
-    threshold: Double? = nil, menus: () -> [Element] = { [] }
+    threshold: Double? = nil, ineffective: [String] = [], menus: () -> [Element] = { [] }
 ) throws -> PlannedStep {
     // Looking around is no progress: what it brings up has to be as clear as
     // a first step.
@@ -450,8 +451,11 @@ public func planNextStep(
         return PlannedStep(step: .complete)
     }
 
-    // What was just clicked is not offered again.
-    let usable = elements.filter { $0.enabled && (!hasClicked($0.label, done) || isExploring("click \($0.label)")) }
+    // What was just clicked is not offered again, nor what did nothing.
+    let usable = elements.filter {
+        $0.enabled && !ineffective.contains($0.label)
+            && (!hasClicked($0.label, done) || isExploring("click \($0.label)"))
+    }
 
     /// The "Maximize" of the app opened since is another one than the one clicked.
     func movesNextWindow(_ element: Element, _ part: String) -> Bool {

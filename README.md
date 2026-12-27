@@ -328,7 +328,9 @@ decline. When several controls share a name, the row the request mentions
 decides; without one Skyfall asks. A request to turn something on or off
 reads the switch first and clicks only if it has to (`Switches.swift`), and
 what is not in view is looked for with "Load more" or up to six scrolls. A request ends as done, or as stopped with the reason —
-a last step that changed nothing is not reported as done.
+a last step that changed nothing is not reported as done. When a click the model picked
+changes nothing, the planner picks again once: without that control, and as sure as of a
+first step. A control the request names is never swapped for another.
 
 The model starts only when the instant layer misses, serves a whole batch of
 tasks while warm, and shuts its engine down when the run ends.

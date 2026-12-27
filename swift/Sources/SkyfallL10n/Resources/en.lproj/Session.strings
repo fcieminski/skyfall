@@ -180,6 +180,7 @@
 "status.timeout" = "Confirmation timed out";
 "status.acting" = "Acting…";
 "status.continue" = "Continuing: %@";
+"status.another" = "That changed nothing. Looking for another control…";
 "status.screen" = "Looking at the screen…";
 "status.confirm" = "Confirm: %@";
 "status.paused" = "Paused — %@";

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A click that changed nothing gets one more try:** when the model picks a control,
+  Skyfall clicks it and the screen does not change, Skyfall no longer stops there. Once for
+  each request it looks for another control, leaves out the one that did nothing, and has
+  to be as sure of the new one as of a first step. A control you named is never swapped:
+  "click Share" means Share.
 - **Skyfall remembers what worked:** when the model picked a control for a request twice in
   a row and the request finished without you stepping in, the same words in the same app
   get that control at once, without the model. It still asks about its app and about

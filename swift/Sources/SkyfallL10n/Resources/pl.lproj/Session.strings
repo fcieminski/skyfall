@@ -180,6 +180,7 @@
 "status.timeout" = "Upłynął czas na potwierdzenie";
 "status.acting" = "Wykonuję…";
 "status.continue" = "Kontynuuję: %@";
+"status.another" = "To nic nie zmieniło. Szukam innej kontrolki…";
 "status.screen" = "Patrzę na ekran…";
 "status.confirm" = "Potwierdź: %@";
 "status.paused" = "Wstrzymano — %@";
