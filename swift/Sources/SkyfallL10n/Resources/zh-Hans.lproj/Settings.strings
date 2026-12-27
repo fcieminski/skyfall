@@ -193,6 +193,14 @@
 "history.open" = "打开历史记录…";
 "history.save" = "保存历史记录";
 "history.save.detail" = "记录你的请求和 Skyfall 执行的操作。关闭后会保留已有记录。";
+"learned.count" = "已记住 %ld 个选择";
+"learned.forget" = "忘记…";
+"learned.forgetAll" = "忘记所有已记住的选择？";
+"learned.note" = "只保存在这台 Mac 上。已记住的选择仍会询问是否可在该 App 中操作，有风险的操作仍需确认；请求没有完成时，它会被忘记。浏览器中的网页不会被记住。";
+"learned.one" = "已记住 1 个选择";
+"learned.title" = "以前有效的选择";
+"learned.use" = "记住有效的选择";
+"learned.use.detail" = "如果模型连续两次为同一请求选中同一个控件，并且请求在你没有干预的情况下完成，那么在同一个 App 中说出同样的话，会直接使用这个控件。";
 "traces.delete" = "删除…";
 "traces.deleteAll" = "删除轨迹文件？";
 "traces.file" = "轨迹文件";

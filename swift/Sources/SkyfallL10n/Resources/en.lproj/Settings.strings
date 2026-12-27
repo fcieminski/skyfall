@@ -193,6 +193,14 @@
 "history.open" = "Open History…";
 "history.save" = "Save history";
 "history.save.detail" = "Your requests and what Skyfall did. Turning it off keeps what is there.";
+"learned.count" = "%ld learned picks";
+"learned.forget" = "Forget…";
+"learned.forgetAll" = "Forget all learned picks?";
+"learned.note" = "Stays on this Mac. A learned pick still asks about its app and about anything risky, and is forgotten when it does not end as done. Pages in browsers are not learned.";
+"learned.one" = "1 learned pick";
+"learned.title" = "What worked before";
+"learned.use" = "Remember picks that worked";
+"learned.use.detail" = "When the model picked a control for a request twice in a row and the request finished without you stepping in, the same words in the same app get that control at once.";
 "traces.delete" = "Delete…";
 "traces.deleteAll" = "Delete the trace file?";
 "traces.file" = "Trace file";

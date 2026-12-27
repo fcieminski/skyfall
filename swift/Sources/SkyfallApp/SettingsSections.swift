@@ -738,6 +738,63 @@ struct ReplyVoiceRows: View {
 
 // MARK: - Privacy
 
+/// Settings › Actions: whether a pick that worked is asked for again without
+/// the model (LearnedPicks.swift), and a way to forget what was learned.
+struct LearnedPicksSection: View {
+    @Environment(\.l10n) private var l10n
+    let picks: LearnedPicks
+    @State private var learns = UserDefaults.standard.object(forKey: LearnedPicks.enabledKey) as? Bool ?? true
+    @State private var count = 0
+    @State private var asking = false
+
+    init(picks: LearnedPicks = .shared) {
+        self.picks = picks
+    }
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(
+                get: { learns },
+                set: {
+                    learns = $0
+                    UserDefaults.standard.set($0, forKey: LearnedPicks.enabledKey)
+                }
+            )) {
+                Text(l10n.string("learned.use", table: .settings))
+                Text(l10n.string("learned.use.detail", table: .settings))
+            }
+            LabeledContent(countText) {
+                Button(l10n.string("learned.forget", table: .settings)) { asking = true }.disabled(count == 0)
+            }
+        } header: {
+            Text(l10n.string("learned.title", table: .settings))
+        } footer: {
+            Footnote(l10n.string("learned.note", table: .settings))
+        }
+        .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in reload() }
+        .alert(l10n.string("learned.forgetAll", table: .settings), isPresented: $asking) {
+            Button(l10n.string("delete", table: .settings), role: .destructive) {
+                picks.clear()
+                reload()
+            }
+            Button(l10n.string("cancel", table: .settings), role: .cancel) {}
+        } message: {
+            Text(l10n.string("history.irreversible", table: .settings))
+        }
+    }
+
+    private var countText: String {
+        count == 1 ? l10n.string("learned.one", table: .settings)
+            : l10n.format("learned.count", table: .settings, count)
+    }
+
+    /// What is used, not what was seen only once.
+    private func reload() {
+        count = picks.all().filter { $0.times >= LearnedPicks.usedAfter }.count
+    }
+}
+
 /// Settings › Privacy: whether what the model saw and chose is written down
 /// (Traces.swift), and the file it goes to.
 struct TracesSection: View {

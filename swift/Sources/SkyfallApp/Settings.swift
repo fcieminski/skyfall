@@ -677,6 +677,7 @@ private struct SettingsPane: View {
                 footnote(l10n.string("actions.detail", table: .settings), symbol: "lock.shield")
             }
         }
+        LearnedPicksSection()
     }
 
     private func policyTitle(_ policy: ActingPolicy) -> String {

@@ -125,7 +125,8 @@ targets. Pointing decides whether "click this" and "what does this do?" mean the
 control under the mouse. A red dot on the bar means every app is allowed.
 General also has start at login and the state of the three permissions. Actions has
 a list of apps Skyfall never opens, clicks or types in, whatever the policy; it can
-still read them. Voice picks when Skyfall listens (always, after "Hey Skyfall", or
+still read them. It also has the switch for remembering picks that worked, and forgets
+them on request. Voice picks when Skyfall listens (always, after "Hey Skyfall", or
 while ⌥Space is held), the microphone (with its level), whether to ignore sound from this Mac, the language
 for Apple SpeechAnalyzer, and the voice and speed of spoken replies. Privacy turns the action
 history off, limits how long it is kept, and clears it. It can also save [traces](#traces) of
@@ -250,6 +251,13 @@ layer, a router, and the route's turn:
    as PDF") is answered here too: the items of closed menus are read through
    Accessibility and pressed without opening the menu (`ClosedMenus.swift`).
    "Put this window on the left half" chooses the macOS window command the same way.
+   A pick that worked before is answered without the model too (`LearnedPicks.swift`):
+   when the model picked a control for a request twice in a row and the request
+   finished without the person stepping in, the same words in the same app get that
+   control at once. It is a rule click like the others, so it still asks about its
+   app and about anything risky. A learned pick that does not end as done is
+   forgotten, a control the person clicks themselves instead takes its place, and
+   the controls of a web page are never learned.
 2. **Router (one short model call).** The cascade builds a screen summary
    (app name plus a capped element list) and the model scores eight routes —
    click, press, type, scroll, open, answer, decline, ask. The best route

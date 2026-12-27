@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Skyfall remembers what worked:** when the model picked a control for a request twice in
+  a row and the request finished without you stepping in, the same words in the same app
+  get that control at once, without the model. It still asks about its app and about
+  anything risky. A remembered pick that does not end as done is forgotten, and a control
+  you click yourself instead takes its place. Controls of web pages are not remembered.
+  Settings › Actions turns it off and forgets what was learned.
 - **Model traces (off until you turn them on):** Settings › Privacy can save, for each
   request of your own, your words, the names of the controls on the screen, the one the
   model picked and how the request ended. The file stays on this Mac and only you can read
