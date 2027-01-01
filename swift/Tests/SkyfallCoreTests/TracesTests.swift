@@ -328,6 +328,54 @@ private final class CountingModel: Model {
         #expect(TraceEpisode.all(in: twice)[0].trainingRows.count == 2)
     }
 
+    /// "Get rid of it": the model picked New Note, and Remove was clicked after.
+    private func missed(
+        outcome: String = "cancelled", steps: [String] = ["click New Note"], during: [String] = [],
+        after: String = "Remove", afterText: String = "get rid of it"
+    ) -> [TraceRecord] {
+        [
+            TraceRecord(.request, text: "get rid of it", time: then, app: "Notepad"),
+            TraceRecord(.decide, text: "get rid of it", time: then, elements: rows, pick: 0, p: 0.91),
+            TraceRecord(.outcome, text: "get rid of it", time: then, answer: outcome, steps: steps, personClicked: during),
+            TraceRecord(.after, text: afterText, time: then, personClicked: [after]),
+        ]
+    }
+
+    @Test("The control clicked right after a request that did not get there is a row of its own kind")
+    func clickedAfterwards() throws {
+        let episode = try #require(TraceEpisode.all(in: missed()).first)
+        #expect(episode.after?.personClicked == ["Remove"])
+        #expect(episode.trainingRows.map(\.source) == [.afterwards])
+        #expect(episode.trainingRows.map(\.target) == ["D"])
+        // The model had found nothing at all: the same.
+        var none = missed(outcome: "completed", steps: [])
+        none[1].pick = nil
+        #expect(TraceEpisode.all(in: none)[0].trainingRows.map(\.target) == ["D"])
+        #expect(TraceSummary.report(TraceEpisode.all(in: missed())).hasSuffix(
+            "Training rows: 0 confirmed, 0 corrected, 1 clicked afterwards"
+        ))
+    }
+
+    @Test("After a request that was done, beside a correction, or for the pick itself, such a click says nothing")
+    func clickedAfterwardsSaysNothing() {
+        func rows(_ records: [TraceRecord]) -> [TrainingRow.Source] {
+            TraceEpisode.all(in: records).flatMap(\.trainingRows).map(\.source)
+        }
+        #expect(rows(missed(outcome: TraceRecord.done)) == [.confirmed])
+        #expect(rows(missed(steps: ["click New Note", "click Share"], during: ["Share"])) == [.corrected])
+        #expect(rows(missed(after: "New Note")).isEmpty)
+        #expect(rows(missed(after: "Somewhere Else")).isEmpty)
+        // Other words, a second click, or a request that has begun meanwhile.
+        #expect(TraceEpisode.all(in: missed(afterText: "something else"))[0].after == nil)
+        var twice = missed()
+        twice.append(TraceRecord(.after, text: "get rid of it", time: then, personClicked: ["Share"]))
+        #expect(TraceEpisode.all(in: twice)[0].after?.personClicked == ["Remove"])
+        var begun = Array(missed().dropLast())
+        begun.append(TraceRecord(.request, text: "get rid of it", time: then, app: "Notepad"))
+        begun.append(TraceRecord(.after, text: "get rid of it", time: then, personClicked: ["Remove"]))
+        #expect(TraceEpisode.all(in: begun).allSatisfy { $0.after == nil })
+    }
+
     @Test("A request that was stopped, a pick that was never clicked and a request cut short teach nothing")
     func noRows() {
         let episodes = TraceEpisode.all(in: story)

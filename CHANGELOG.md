@@ -12,6 +12,12 @@
   each request it looks for another control, leaves out the one that did nothing, and has
   to be as sure of the new one as of a first step. A control you named is never swapped:
   "click Share" means Share.
+- **Skyfall learns from the click after a miss:** when a request asked for a control and
+  did not get there (you said no, you stopped it, or Skyfall found nothing), the control
+  you click in that app within the next 20 seconds is taken as the one you meant. It
+  counts once toward a remembered pick, which takes two, and goes to the model traces as
+  a row of its own kind. Only the first control you click, never its position or a key,
+  and nothing at all while traces and remembered picks are both off.
 - **Skyfall remembers what worked:** when the model picked a control for a request twice in
   a row and the request finished without you stepping in, the same words in the same app
   get that control at once, without the model. It still asks about its app and about

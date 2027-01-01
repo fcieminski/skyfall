@@ -42,6 +42,9 @@ public struct TraceElement: Codable, Sendable, Equatable {
 public struct TraceRecord: Codable, Sendable, Equatable {
     public enum Kind: String, Codable, Sendable {
         case request, route, decide, shuffled, verify, outcome
+        /// The control the person clicked in the app right after a request
+        /// that asked for a control and did not end as done.
+        case after
     }
 
     public var time: Date
@@ -206,6 +209,8 @@ public struct TraceEpisode: Sendable, Equatable {
     public var calls: [TraceRecord] = []
     /// nil when Skyfall quit before the request ended.
     public var outcome: TraceRecord?
+    /// What the person clicked right after it, when it did not end as done.
+    public var after: TraceRecord?
 
     /// The requests of a log, in order. What the model was asked while a
     /// request was still being said belongs to it when the words are the same.
@@ -227,6 +232,12 @@ public struct TraceEpisode: Sendable, Equatable {
                 open = nil
             case .route, .decide, .shuffled, .verify:
                 if open == nil { early.append(record) } else { open?.calls.append(record) }
+            case .after:
+                // It belongs to the request that ended last, by its words.
+                guard open == nil, let last = finished.indices.last, finished[last].outcome != nil,
+                    finished[last].after == nil, finished[last].request.text == record.text
+                else { continue }
+                finished[last].after = record
             }
         }
         if let open { finished.append(open) }
@@ -248,6 +259,10 @@ public struct TrainingRow: Codable, Sendable, Equatable {
         case confirmed
         /// The person clicked this control themselves instead of the pick.
         case corrected
+        /// The person clicked this control right after the request had ended
+        /// without being done. Weaker than a correction: they may have gone
+        /// on to something else.
+        case afterwards
     }
 
     public var prompt: String
@@ -280,6 +295,17 @@ extension TraceEpisode {
                 guard places.count == 1 else { continue }
                 if call.pick != places[0] { found.append((call, places[0], .corrected)) }
                 break
+            }
+        }
+        // The same for a click right after a request that did not get there.
+        if outcome.answer != TraceRecord.done, (outcome.personClicked ?? []).isEmpty {
+            for name in after?.personClicked ?? [] {
+                for call in decides.reversed() {
+                    let places = (call.elements ?? []).indices.filter { call.elements?[$0].label == name }
+                    guard places.count == 1 else { continue }
+                    if call.pick != places[0] { found.append((call, places[0], .afterwards)) }
+                    break
+                }
             }
         }
         guard wasLeftToFinish else { return found }
@@ -377,8 +403,11 @@ public struct TraceSummary: Sendable, Equatable {
         var lines = [line("All apps", of(episodes))]
         lines += byApp(episodes).map { line($0.app.isEmpty ? "(no app)" : $0.app, $0.summary) }
         let rows = episodes.flatMap(\.trainingRows)
-        let corrected = rows.filter { $0.source == .corrected }.count
-        lines.append("Training rows: \(rows.count - corrected) confirmed, \(corrected) corrected")
+        func count(_ source: TrainingRow.Source) -> Int { rows.filter { $0.source == source }.count }
+        lines.append(
+            "Training rows: \(count(.confirmed)) confirmed, \(count(.corrected)) corrected"
+                + (count(.afterwards) > 0 ? ", \(count(.afterwards)) clicked afterwards" : "")
+        )
         return lines.joined(separator: "\n")
     }
 
