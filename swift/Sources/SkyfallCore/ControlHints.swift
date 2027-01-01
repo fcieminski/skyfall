@@ -80,8 +80,8 @@ public enum ControlHints {
     }
 
     /// The elements of an app's screen, each with what it does where known.
-    /// An app listed below gets the hints written for it and no others: those
-    /// were tried with the model. Any other app keeps what it said itself.
+    /// An app listed below gets the hints written for it and no others. Any
+    /// other app keeps what it said itself.
     public static func adding(to elements: [Element], bundleId: String?) -> [Element] {
         guard let bundleId, byApp[bundleId] != nil else {
             var left = helpMaxCount
