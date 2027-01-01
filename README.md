@@ -607,6 +607,8 @@ read:
   control does what was asked.
 - **outcome:** how the request ended, the steps done, and the controls you clicked
   yourself while it was paused.
+- **after:** when a request that asked for a control did not end as done, the name of
+  the first control you click in that app within 20 seconds.
 
 The file holds your requests and the names of the controls on the screen, so it is
 as private as the screen was. No screenshot, no text of a window and none of the
@@ -624,16 +626,20 @@ asked for once more by names alone is one row:
   weak evidence: not stopping is not the same as agreeing.
 - A control you clicked yourself during a pause is the answer, when the model had
   picked another one from a list that shows exactly one control of that name.
-- A request you stopped gives no row: the pick may have been wrong, but nobody
-  said what was right.
-
-A correction is only seen while a request is paused. Saying no to a proposal and
-then clicking the right control yourself is not recorded yet.
+- A request you stopped gives no row by itself: the pick may have been wrong, but
+  nobody said what was right.
+- A control you click in the app right after a request that did not get to its
+  control (you said no, you stopped it, or Skyfall found nothing) is the answer in the
+  same way, as a row of its own kind, `afterwards`. It is weaker than a correction:
+  you may have gone on to something else. Only the first control clicked in that app
+  counts, only for 20 seconds, and never the one the model had picked. What you click
+  between requests is not looked up at any other time, and not at all while traces
+  and learned picks are both off.
 
 `skyfall traces replay` asks a model those same questions again, with the rows and
-the words of the trace, and counts two things apart: how many picks you let stand
-come out the same, and how many of the controls you clicked instead it now gets
-right. The model that was traced gets none of the second kind right, so that number
+the words of the trace, and counts apart: how many picks you let stand come out the
+same, how many of the controls you clicked instead it now gets right, and the same
+for the controls you clicked afterwards. The model that was traced gets none of the second kind right, so that number
 is what another model file (`--model`) has to raise. `--plain` asks by names alone,
 without what the prompt said the controls do, which shows whether those hints help
 on your screens. `--verbose` prints every question.

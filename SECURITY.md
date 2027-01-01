@@ -17,6 +17,11 @@ and no network use except model downloads and update checks.
 - **Model traces are off by default.** When the user turns them on, the
   requests and the names of the controls the model was shown go to a local
   file that only the user can read (mode 600). Nothing sends it anywhere.
+- **A click after a request is looked up only then, and only once.** When a
+  request asked for a control and did not end as done, the name of the first
+  control the user clicks in that app within 20 seconds goes to the trace and
+  counts once toward a learned pick. Not its position, not a key, and nothing
+  while traces and learned picks are both off.
 
 ## Permissions
 

@@ -11,6 +11,8 @@ import Foundation
 // Two numbers, never added up. A pick the person let stand is only taken as
 // right, so "the same" is the word for it. A control the person clicked
 // instead is right, and the model that was traced got every one of them wrong.
+// A control clicked right after a request that did not get there is counted
+// apart once more: it is the weakest of the three.
 // ---------------------------------------------------------------------------
 
 /// One question of a trace and what the model says to it now.
@@ -72,8 +74,10 @@ public enum TraceReplay {
         }
         func line(_ name: String, _ picks: [ReplayedPick]) -> String {
             let stood = count(picks, .confirmed), corrected = count(picks, .corrected)
+            let after = count(picks, .afterwards)
             return "\(name): \(stood.right) of \(stood.of) picks you let stand are the same, "
                 + "\(corrected.right) of \(corrected.of) you corrected are right"
+                + (after.of > 0 ? ", \(after.right) of \(after.of) you clicked afterwards are right" : "")
         }
         guard !picks.isEmpty else {
             return "Nothing to ask again: no request in the trace file was left to finish or corrected."

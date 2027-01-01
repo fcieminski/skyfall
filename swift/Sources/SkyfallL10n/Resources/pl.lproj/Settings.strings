@@ -208,13 +208,13 @@
 "learned.one" = "Zapamiętany wybór: 1";
 "learned.title" = "Co zadziałało wcześniej";
 "learned.use" = "Zapamiętuj trafne wybory";
-"learned.use.detail" = "Gdy model dwa razy z rzędu wybrał kontrolkę dla polecenia, a polecenie dokończyło się bez Twojej ingerencji, te same słowa w tej samej aplikacji od razu trafiają w tę kontrolkę.";
+"learned.use.detail" = "Gdy model dwa razy z rzędu wybrał kontrolkę dla polecenia, a polecenie dokończyło się bez Twojej ingerencji, te same słowa w tej samej aplikacji od razu trafiają w tę kontrolkę. Kontrolka, którą klikasz w aplikacji zaraz po poleceniu, które jej nie znalazło, też liczy się jako jeden raz.";
 "traces.delete" = "Usuń…";
 "traces.deleteAll" = "Usunąć plik śladów?";
 "traces.file" = "Plik śladów";
 "traces.note" = "Zostaje na tym Macu, w pliku, który możesz czytać tylko Ty. Nie zapisuje zrzutów ekranu, tekstu okien ani tego, co wpisał Skyfall. Pokazuje, gdzie model się gubi, i da się zamienić na przykłady treningowe.";
 "traces.save" = "Zapisuj, co model widział i co wybrał";
-"traces.save.detail" = "Dla każdego polecenia: Twoje słowa, nazwy kontrolek na ekranie, ta, którą wybrał model, i to, jak polecenie się skończyło. Wyłączone, dopóki tego nie włączysz.";
+"traces.save.detail" = "Dla każdego polecenia: Twoje słowa, nazwy kontrolek na ekranie, ta, którą wybrał model, i to, jak polecenie się skończyło. Gdy polecenie nie znalazło swojej kontrolki, także nazwa tej, którą zaraz potem klikasz w tej aplikacji. Wyłączone, dopóki tego nie włączysz.";
 "traces.title" = "Ślady modelu";
 "permissions.accessibility" = "Dostępność";
 "permissions.accessibility.detail" = "Pozwala Skyfall odczytywać okna, klikać i pisać.";
