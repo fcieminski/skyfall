@@ -208,13 +208,13 @@
 "learned.one" = "已记住 1 个选择";
 "learned.title" = "以前有效的选择";
 "learned.use" = "记住有效的选择";
-"learned.use.detail" = "如果模型连续两次为同一请求选中同一个控件，并且请求在你没有干预的情况下完成，那么在同一个 App 中说出同样的话，会直接使用这个控件。";
+"learned.use.detail" = "如果模型连续两次为同一请求选中同一个控件，并且请求在你没有干预的情况下完成，那么在同一个 App 中说出同样的话，会直接使用这个控件。请求没有找到控件时，你紧接着在该 App 中点按的控件也会计为一次。";
 "traces.delete" = "删除…";
 "traces.deleteAll" = "删除轨迹文件？";
 "traces.file" = "轨迹文件";
 "traces.note" = "只保存在这台 Mac 上，文件只有你能读取。不保存截屏、窗口文字，也不保存 Skyfall 输入的内容。它能显示模型在哪里出错，还可以转换成训练样本。";
 "traces.save" = "保存模型看到的内容和它的选择";
-"traces.save.detail" = "每个请求都会记录：你说的话、屏幕上各控件的名称、模型选中的控件，以及请求如何结束。默认关闭，由你开启。";
+"traces.save.detail" = "每个请求都会记录：你说的话、屏幕上各控件的名称、模型选中的控件，以及请求如何结束。请求没有找到控件时，还会记录你紧接着在该 App 中点按的控件的名称。默认关闭，由你开启。";
 "traces.title" = "模型轨迹";
 "permissions.accessibility" = "辅助功能";
 "permissions.accessibility.detail" = "允许 Skyfall 读取窗口内容、点按和键入。";

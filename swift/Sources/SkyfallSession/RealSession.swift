@@ -103,6 +103,9 @@ final class ActiveRequest: @unchecked Sendable {
     /// The first step, when this request can teach its pick or was taught it
     /// (LearnedPicks.swift).
     var learnable: LearnablePick?
+    /// Set when the model was asked to find a control for this request: the
+    /// app, and the control it picked, if any (`noteClickAfterwards`).
+    var asksForControl: (app: String, pid: Int32, pick: String?)?
     /// Another control was tried after a click that changed nothing. Once for
     /// each request: a second miss is the person's to sort out.
     var triedAnother = false
@@ -452,6 +455,9 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// The picks that worked before (LearnedPicks.swift). nil learns nothing
     /// and uses nothing: the app sets its store, a test its own.
     public var learnedPicks: LearnedPicks?
+    /// How long after a request that did not get to its control the person's
+    /// next click in that app is taken as the control it was after.
+    public var afterwardsWindowMs: Double = 20_000
     /// Pause-latency samples (event -> paused and released).
     public let pauseMetrics = LivePauseMetrics()
     /// Tests: injected event poster instead of real CGEvents.
@@ -531,6 +537,16 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
     /// Where the person left the pointer (tests); nil: ask macOS.
     var mouseHomeProvider: (@Sendable () -> CGPoint?)?
     private var lastPersonInputMs: Double = 0
+    /// A request that asked for a control and did not end as done, while the
+    /// person's next click in its app may still say which control it was.
+    private struct Afterwards: Sendable {
+        let request: String
+        let app: String
+        let pid: Int32
+        let pick: String?
+        let untilMs: Double
+    }
+    private var afterwards: Afterwards?
     /// Tests: the bundle identifier of the app a step acts in.
     public var appIdentifierProvider: (@Sendable (_ pid: Int32) -> String?)?
     /// How recent a hardware event must be to confirm (500 ms).
@@ -2272,6 +2288,8 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 active.pointer = spoken ?? pointer
             }
             request = active
+            // The person has gone on to something else.
+            afterwards = nil
             undoState = nil
             // A typed request has no mic timeline; the speech anchors stay
             // unset and the decision anchors carry the latency.
@@ -2484,12 +2502,27 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         _ active: ActiveRequest, _ outcome: ResponseStatus, seal: String? = nil,
         events: [SessionEvent] = [], explanation: ProposedAction? = nil
     ) {
+        // A request that asked for a control, while the person clicked none
+        // themselves. Nothing is watched for unless a trace or a learned pick
+        // can keep it (`noteClickAfterwards`).
+        let asked = active.withLock {
+            $0.personClickedNames.isEmpty && $0.userClicks.isEmpty ? $0.asksForControl : nil
+        }
+        let keepsClicks = traceLog.isOn || learnedPicks?.isOn == true
         // Publish the entire ending before admitting another request. Explicit
         // stop wins over any explanation still returning from the live loop.
         guard let (status, next) = withLock({ () -> (ResponseStatus, String?)? in
             guard request === active else { return nil }
             let stopped = active.cancelled.isSet
             let status: ResponseStatus = stopped ? .cancelled : outcome
+            // With the ending, so that a click right after it is not missed.
+            afterwards = nil
+            if let asked, keepsClicks, !(seal == "live-done" && status == .completed) {
+                afterwards = Afterwards(
+                    request: active.info.text, app: asked.app, pid: asked.pid, pick: asked.pick,
+                    untilMs: LiveClock.nowMs() + afterwardsWindowMs
+                )
+            }
             if let seal { sealTimelineLocked(reason: seal, force: true) }
             if !stopped {
                 for event in events { send(event) }
@@ -2692,6 +2725,19 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
             frontAppNameForContext = frontApp?.name
         }
         if precomputed == nil { discardedDecision = speculative?.decided.value }
+        // The model was asked for a control, and picked one or found none:
+        // should the request not end as done, the control the person clicks
+        // next may be the one.
+        var picked: String?
+        if case .click(let element, _, _)? = decision.actions.first { picked = element.label }
+        if decision.stage == .model || decision.stage == .none,
+            picked != nil || decision.route == Route.click.rawValue,
+            active.agent == nil, active.choice == nil, !active.previewOnly,
+            !decision.isFirstPart, !decision.continues, target.pid > 0,
+            let app = LearnedPicks.app(frontAppInfo(for: target)) {
+            let asked = (app: app, pid: target.pid, pick: picked)
+            active.withLock { $0.asksForControl = asked }
+        }
         // finish() records the wall time on the decision's own copy of the
         // timings; carry it onto the inout copy the timeline logs.
         timings.totalMs = decision.timings.totalMs
@@ -2988,7 +3034,10 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
         guard canAct else { return }
         // Also between requests: the next one may come in mid-movement.
         if event.isPhysical { withLock { lastPersonInputMs = LiveClock.nowMs() } }
-        guard let active = withLock({ request }) else { return }
+        guard let active = withLock({ request }) else {
+            if event.isPhysical, event.type == .leftMouseDown { noteClickAfterwards(at: event.location) }
+            return
+        }
         trackPhysicalCursor(event, active: active)
         if event.isPhysical, event.type == .keyDown, event.keyCode == LiveConfirmationGate.escapeKeyCode {
             // Nothing acts meanwhile, and Esc closes the text field. A key held
@@ -3065,6 +3114,38 @@ public final class RealSession: SessionDriver, @unchecked Sendable {
                 ?? (live ? AXActions.clickedControl(at: point, ownPid: ownPid) : nil)
             else { return }
             active.withLock { $0.userClicks.append(click) }
+        }
+    }
+
+    /// A request asked for a control and did not end as done, and the person
+    /// clicks a control in that app right after: it may be the one the request
+    /// was after. Its name goes to the trace, and counts once toward the pick
+    /// these words lead to (LearnedPicks), which takes two.
+    ///
+    /// Only the first control clicked in that app, only for
+    /// `afterwardsWindowMs`, and never the control that was picked. Nothing
+    /// else about the click is kept, and no key. Off the tap's thread, which
+    /// must not wait for another app.
+    private func noteClickAfterwards(at point: CGPoint) {
+        guard let waiting = withLock({ afterwards }), LiveClock.nowMs() <= waiting.untilMs else { return }
+        takeoverQueue.async { [weak self] in
+            guard let self else { return }
+            let live = screenProbeOverride == nil && treeFileOverride == nil
+            guard let click = clickedControlProvider?(point)
+                ?? (live ? AXActions.clickedControl(at: point, ownPid: ownPid) : nil),
+                click.pid == waiting.pid,
+                // One click is one answer: the next belongs to what the person does then.
+                withLock({ () -> Bool in
+                    guard request == nil, let still = afterwards, still.request == waiting.request,
+                        still.untilMs == waiting.untilMs
+                    else { return false }
+                    afterwards = nil
+                    return true
+                }),
+                click.name != waiting.pick
+            else { return }
+            traceLog.record(TraceRecord(.after, text: waiting.request, personClicked: [click.name]))
+            learnedPicks?.saw(request: waiting.request, app: waiting.app, role: nil, label: click.name)
         }
     }
 

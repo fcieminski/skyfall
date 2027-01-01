@@ -93,6 +93,22 @@ private final class AskedModel: Model, @unchecked Sendable {
         #expect(try TraceReplay.run(episodes, model: traced).map(\.isRight) == [true, false, true])
     }
 
+    @Test("A control clicked after a request that did not get there is counted apart")
+    func afterwards() throws {
+        let missed = TraceEpisode.all(in: [
+            TraceRecord(.request, text: "get rid of it", time: then, app: "Notepad"),
+            TraceRecord(.decide, text: "get rid of it", time: then, elements: rows, pick: 0, p: 0.91),
+            TraceRecord(.outcome, text: "get rid of it", time: then, answer: "cancelled", steps: ["click New Note"]),
+            TraceRecord(.after, text: "get rid of it", time: then, personClicked: ["Remove"]),
+        ])
+        let picks = try TraceReplay.run(missed, model: AskedModel { _ in (3, 0.8) })
+        #expect(picks.map(\.source) == [.afterwards] && picks.map(\.isRight) == [true])
+        #expect(TraceReplay.report(picks).hasPrefix(
+            "All apps: 0 of 0 picks you let stand are the same, 0 of 0 you corrected are right, "
+                + "1 of 1 you clicked afterwards are right"
+        ))
+    }
+
     @Test("By names alone no row says what its control does")
     func plain() throws {
         let model = AskedModel { _ in (2, 0.9) }

@@ -208,13 +208,13 @@
 "learned.one" = "1 learned pick";
 "learned.title" = "What worked before";
 "learned.use" = "Remember picks that worked";
-"learned.use.detail" = "When the model picked a control for a request twice in a row and the request finished without you stepping in, the same words in the same app get that control at once.";
+"learned.use.detail" = "When the model picked a control for a request twice in a row and the request finished without you stepping in, the same words in the same app get that control at once. A control you click in the app right after a request that did not find it counts once as well.";
 "traces.delete" = "Delete…";
 "traces.deleteAll" = "Delete the trace file?";
 "traces.file" = "Trace file";
 "traces.note" = "Stays on this Mac, in a file only you can read. No screenshot, no window text and nothing Skyfall typed is saved. It shows where the model gets lost, and can be turned into training examples.";
 "traces.save" = "Save what the model saw and chose";
-"traces.save.detail" = "For each request: your words, the names of the controls on the screen, the one the model picked, and how the request ended. Off until you turn it on.";
+"traces.save.detail" = "For each request: your words, the names of the controls on the screen, the one the model picked, and how the request ended. When a request did not find its control, also the name of the one you click in that app right after. Off until you turn it on.";
 "traces.title" = "Model traces";
 "permissions.accessibility" = "Accessibility";
 "permissions.accessibility.detail" = "Lets Skyfall read windows, click and type.";
