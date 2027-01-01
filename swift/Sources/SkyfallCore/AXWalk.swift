@@ -30,6 +30,8 @@ struct RawElement {
     var position: (x: Double, y: Double)?
     var size: (width: Double, height: Double)?
     var on: Bool?
+    /// The app's help tag, when the control has a name besides it.
+    var help: String? = nil
 }
 
 /// Deduplication key for walked elements. A Hashable struct is much cheaper
@@ -166,7 +168,10 @@ func readElement(attrs: [String: CFTypeRef]) -> RawElement? {
     // Password fields never contribute their value, even when the role is
     // AXTextField with a secure subrole.
     if label == nil, isText, !secure { label = firstLabel(attrs, ["AXValue"]) }
-    if label == nil { label = firstLabel(attrs, ["AXHelp"]) }
+    // With a name of its own, the help tag says what the control does.
+    let help = firstLabel(attrs, ["AXHelp"])
+    let named = label != nil
+    if label == nil { label = help }
     if label == nil, secure { label = "Password" }
     guard let label else { return nil }
 
@@ -183,7 +188,8 @@ func readElement(attrs: [String: CFTypeRef]) -> RawElement? {
     return RawElement(
         role: role, subrole: subrole, label: cleanLabel(label),
         enabled: enabled, position: position, size: size,
-        on: switchState(role: role, subrole: subrole, value: attrs["AXValue"])
+        on: switchState(role: role, subrole: subrole, value: attrs["AXValue"]),
+        help: named && !secure ? help : nil
     )
 }
 
@@ -392,6 +398,8 @@ private final class Walk {
     private var area: ScrollArea?
     /// The text of the dialog being walked.
     private var dialog: String?
+    /// Inside a web page, where the help tags are the page's own words.
+    private var inPage = false
 
     func walk(
         _ element: AXUIElement, _ depth: Int, before siblings: ArraySlice<AXUIElement> = [],
@@ -407,13 +415,17 @@ private final class Walk {
         let size = axSize(attrs["AXSize"])
         let outerArea = area
         let outerDialog = dialog
-        defer { (area, dialog) = (outerArea, outerDialog) }
+        let outerInPage = inPage
+        defer { (area, dialog, inPage) = (outerArea, outerDialog, outerInPage) }
         if let role, dialogRoles.contains(role),
             let text = dialogText(element, role: role, subrole: subrole, subroleKnown: true) {
             dialog = text
         }
         if role == "AXScrollArea" { area = scrollArea(element) ?? outerArea }
-        if role == "AXWebArea", webArea == nil { webArea = AXRef(element) }
+        if role == "AXWebArea" {
+            inPage = true
+            if webArea == nil { webArea = AXRef(element) }
+        }
         if let role, nonActionableRoles.contains(role) {
             // Skip AXUIElementCopyActionNames on pure containers and on
             // pressable-check nodes that lack a label or positive frame.
@@ -454,6 +466,9 @@ private final class Walk {
         found.on = raw.on
         found.area = area
         found.dialog = dialog
+        if !inPage, let help = raw.help {
+            found.hint = ControlHints.hint(help: help, role: raw.role, label: raw.label)
+        }
         elements.append(found)
         return elements.count >= maxElements
     }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Finds controls by what the app says they do:** many apps describe a button in its
+  tooltip ("Show or hide the sidebar"). Skyfall now tells the model that beside the name,
+  so a request that does not use the name can still find the control. Not for Finder, Notes,
+  System Settings, Calendar and Freeform, which have descriptions written for them, and not
+  for web pages, where such text is the page's own.
 - **A click that changed nothing gets one more try:** when the model picks a control,
   Skyfall clicks it and the screen does not change, Skyfall no longer stops there. Once for
   each request it looks for another control, leaves out the one that did nothing, and has
