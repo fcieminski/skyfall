@@ -265,30 +265,33 @@ extension TraceEpisode {
     /// A request that was stopped teaches nothing here: the pick may have
     /// been wrong, but nobody said what was right.
     public var trainingRows: [TrainingRow] {
+        lessons.compactMap { Self.row($0.call, answer: $0.answer, $0.source, app: request.app) }
+    }
+
+    /// The questions behind the rows: a list the model was shown, and the
+    /// place of the right control in it.
+    var lessons: [(call: TraceRecord, answer: Int, source: TrainingRow.Source)] {
         guard let outcome else { return [] }
         let decides = askedOnce
-        var rows: [TrainingRow] = []
+        var found: [(call: TraceRecord, answer: Int, source: TrainingRow.Source)] = []
         for name in outcome.personClicked ?? [] {
             for call in decides.reversed() {
                 let places = (call.elements ?? []).indices.filter { call.elements?[$0].label == name }
                 guard places.count == 1 else { continue }
-                if call.pick != places[0], let row = Self.row(call, answer: places[0], .corrected, app: request.app) {
-                    rows.append(row)
-                }
+                if call.pick != places[0] { found.append((call, places[0], .corrected)) }
                 break
             }
         }
-        guard wasLeftToFinish else { return rows }
+        guard wasLeftToFinish else { return found }
         let steps = outcome.steps ?? []
         for call in decides {
             guard let pick = call.pick, let label = call.elements?[safe: pick]?.label,
                 // As NextStep.swift tells a click on a control from the steps done.
-                steps.contains(where: { $0 == "click \(label)" || $0.hasPrefix("click \(label) (") }),
-                let row = Self.row(call, answer: pick, .confirmed, app: request.app)
+                steps.contains(where: { $0 == "click \(label)" || $0.hasPrefix("click \(label) (") })
             else { continue }
-            rows.append(row)
+            found.append((call, pick, .confirmed))
         }
-        return rows
+        return found
     }
 
     /// The decide calls, each step once. A pick the model was not sure of is

@@ -227,6 +227,8 @@ skyfall bench pointing [--set NAME] [--model PATH] [--label NAME] [--verbose] [-
 skyfall traces summary [--file PATH]      # how requests ended, for each app
 skyfall traces export [--file PATH] [--out PATH]
                                           # rows for a fine-tune, as JSONL
+skyfall traces replay [--file PATH] [--model PATH] [--plain] [--verbose] [--out PATH]
+                                          # the questions of the file, asked again
 ```
 
 ## Decision cascade
@@ -627,6 +629,14 @@ asked for once more by names alone is one row:
 
 A correction is only seen while a request is paused. Saying no to a proposal and
 then clicking the right control yourself is not recorded yet.
+
+`skyfall traces replay` asks a model those same questions again, with the rows and
+the words of the trace, and counts two things apart: how many picks you let stand
+come out the same, and how many of the controls you clicked instead it now gets
+right. The model that was traced gets none of the second kind right, so that number
+is what another model file (`--model`) has to raise. `--plain` asks by names alone,
+without what the prompt said the controls do, which shows whether those hints help
+on your screens. `--verbose` prints every question.
 
 ## Repository layout
 

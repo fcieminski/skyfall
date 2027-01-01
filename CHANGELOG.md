@@ -19,7 +19,9 @@
   it; no screenshot, no text of a window and nothing Skyfall typed is saved.
   `skyfall traces summary` shows how requests ended in each app, and `skyfall traces export`
   turns the requests you let finish, and the controls you clicked yourself instead of the
-  model's pick, into rows for a fine-tune.
+  model's pick, into rows for a fine-tune. `skyfall traces replay` asks a model the same
+  questions again: it shows whether another model file, or the prompt without the
+  descriptions of controls, does better on your own screens.
 - **Connect T3 Code in Settings › Agents:** Skyfall detects T3 Code on this Mac and adds or
   removes its `mcpServers.skyfall` stdio entry in `~/.t3/userdata/settings.json` (respecting
   `T3CODE_HOME`), keeping unrelated settings and permissions untouched.

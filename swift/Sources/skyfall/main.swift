@@ -386,8 +386,8 @@ struct BenchSpeed: ParsableCommand {
 struct Traces: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "traces",
-        abstract: "Read the trace file of Settings › Privacy: where requests ended, and rows for a fine-tune",
-        subcommands: [TracesSummary.self, TracesExport.self]
+        abstract: "Read the trace file of Settings › Privacy: where requests ended, rows for a fine-tune, and its questions asked again",
+        subcommands: [TracesSummary.self, TracesExport.self, TracesReplay.self]
     )
 
     /// The file Skyfall writes, or the one named.
@@ -440,5 +440,48 @@ struct TracesExport: ParsableCommand {
         } else {
             print(text, terminator: "")
         }
+    }
+}
+
+struct TracesReplay: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        commandName: "replay",
+        abstract: "Ask a model the questions of the trace file again and count the right answers"
+    )
+
+    @Option(name: .long, help: "A trace file instead of the one Skyfall writes.")
+    var file: String?
+
+    @Option(name: .long, help: "Another model file (default: the one in models/).")
+    var model: String?
+
+    @Flag(name: .long, help: "Ask with the names alone, without what the prompt said the controls do.")
+    var plain = false
+
+    @Flag(name: .long, help: "Print every question.")
+    var verbose = false
+
+    @Option(name: .long, help: "Write every question and its answer here, one JSON object per line.")
+    var out: String?
+
+    func run() throws {
+        let episodes = TraceEpisode.all(in: try Traces.records(file))
+        guard episodes.contains(where: { !$0.trainingRows.isEmpty }) else {
+            print(TraceReplay.report([]))
+            return
+        }
+        let loaded = try spawnModel(
+            model: resolvedPaths(model: model.map { URL(fileURLWithPath: $0) }), litertLib: nil, dispatchDir: nil
+        )
+        _ = try loaded.ensureReady()
+        let picks = try TraceReplay.run(episodes, model: loaded, plain: plain) { pick in
+            if verbose { print(TraceReplay.line(pick)) }
+        }
+        print(TraceReplay.report(picks))
+        guard let out else { return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let lines = try picks.map { String(decoding: try encoder.encode($0), as: UTF8.self) }
+        try (lines.joined(separator: "\n") + "\n").write(to: URL(fileURLWithPath: out), atomically: true, encoding: .utf8)
     }
 }
