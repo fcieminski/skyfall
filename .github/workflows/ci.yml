@@ -14,12 +14,19 @@ concurrency:
 
 jobs:
   build-test-lint:
-    runs-on: xcode-27
+    # Only on this branch, which is never merged: the xcode-27 runners were not
+    # to be had. macOS 26 cannot run the tests (the package needs macOS 27), but
+    # with Xcode 27 it can compile the sources and the tests.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain
         run: |
+          sw_vers
+          ls /Applications | grep -i xcode || true
+          newest="$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort | tail -1)"
+          if [ -n "$newest" ]; then sudo xcode-select -s "$newest"; fi
           swift --version
           xcodebuild -version
 
@@ -27,11 +34,13 @@ jobs:
         working-directory: swift
         run: swift build -c release 2>&1 | tee /tmp/build.log; grep -q 'Build complete' /tmp/build.log
 
-      - name: Test
+      - name: Warnings in the files of this work
+        run: |
+          grep -n "warning:" /tmp/build.log | grep -E "Traces|TracingModel|TraceReplay|LearnedPicks|ControlHints|AXWalk|RealSession|NextStep|SettingsSections|main.swift" || echo "none"
+
+      - name: Compile the tests
         working-directory: swift
-        # One at a time: the latency tests measure real time, and a small
-        # runner misses their limits when every test competes for it.
-        run: swift test --no-parallel
+        run: swift build --build-tests 2>&1 | tee /tmp/tests.log | tail -60; grep -q 'Build complete' /tmp/tests.log
 
       - name: Shell syntax
         run: |
