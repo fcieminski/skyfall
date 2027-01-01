@@ -29,6 +29,8 @@ struct ConnectedAgent: Identifiable, Equatable {
     var session: String?
     var requests = 0
     var lastRequest: Date?
+    /// Where it no longer has the person asked: names by bundle identifier.
+    var quietApps: [String: String] = [:]
 
     var use: String { use(l10n: .english) }
 
@@ -58,6 +60,9 @@ final class AgentsModel: ObservableObject {
     /// The socket could not be made: agents are on and cannot connect.
     @Published var failed = false
     private var server: AgentServer?
+    /// What the session knows of an agent, and how the person takes it back.
+    var quietApps: (String?) -> [String: String] = { _ in [:] }
+    var endQuiet: (String?, String) -> Void = { _, _ in }
 
     var working: AgentActivity? { activity.first { $0.state == .running } }
 
@@ -100,10 +105,31 @@ final class AgentsModel: ObservableObject {
         return reply
     }
 
+    /// The agent said its name, or another one, after it connected.
+    private func rename(_ call: AgentCall) -> AgentReply {
+        guard let session = call.session, let index = connected.firstIndex(where: { $0.session == session })
+        else { return AgentReply("Not connected.", isError: true) }
+        connected[index].client = AgentCall.shownName(call.client)
+        return AgentReply("")
+    }
+
+    func refreshQuietApps() {
+        for index in connected.indices {
+            let apps = quietApps(connected[index].session)
+            if connected[index].quietApps != apps { connected[index].quietApps = apps }
+        }
+    }
+
+    func askAgain(_ agent: ConnectedAgent, app: String) {
+        endQuiet(agent.session, app)
+        refreshQuietApps()
+    }
+
     func handle(
         _ call: AgentCall, answer: @MainActor (AgentCall) async -> AgentReply
     ) async -> AgentReply {
         if call.tool == .connect { return await stay(call, answer: answer) }
+        if call.tool == .rename { return rename(call) }
         if let session = call.session, let index = connected.firstIndex(where: { $0.session == session }) {
             connected[index].requests += 1
             connected[index].lastRequest = Date()
@@ -138,7 +164,7 @@ final class AgentsModel: ObservableObject {
                 call.app.map { String($0.prefix(40)) } ?? l10n.string("agents.front", table: .settings)
             )
         case .open: l10n.format("agents.open", table: .settings, String((call.app ?? call.url ?? "").prefix(60)))
-        case .stop, .connect: ""
+        case .stop, .connect, .rename: ""
         }
     }
 }
@@ -165,6 +191,15 @@ enum AgentSetup {
                 """
         }
     }
+}
+
+/// An app in which one connected agent no longer has the person asked.
+private struct QuietApp: Identifiable {
+    var agent: ConnectedAgent
+    var app: String
+    var name: String
+
+    var id: String { "\(agent.id) \(app)" }
 }
 
 struct AgentsSections: View {
@@ -228,9 +263,42 @@ struct AgentsSections: View {
                 symbol: "lock.shield"
             )
         }
+        quietSection
         if !model.activity.isEmpty {
             Section(l10n.string("agents.recent", table: .settings)) {
                 ForEach(model.activity) { AgentActivityRow(activity: $0) }
+            }
+        }
+    }
+
+    /// Every "Don't Ask Again" there is, each with its way back.
+    @ViewBuilder private var quietSection: some View {
+        let quiet = model.connected.flatMap { agent in
+            agent.quietApps.sorted { $0.value < $1.value }.map { QuietApp(agent: agent, app: $0.key, name: $0.value) }
+        }
+        if !quiet.isEmpty {
+            Section {
+                ForEach(quiet) { row in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.name)
+                            Text(row.agent.folder.map { "\(row.agent.client) (\($0))" } ?? row.agent.client)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Spacer()
+                        Button(l10n.string("agents.quiet.end", table: .settings)) {
+                            model.askAgain(row.agent, app: row.app)
+                        }
+                        .accessibilityLabel(l10n.format("agents.quiet.endIn", table: .settings, row.name))
+                    }
+                }
+            } header: {
+                Text(l10n.string("agents.quiet", table: .settings))
+            } footer: {
+                SettingsFootnote(
+                    l10n.string("agents.quiet.note", table: .settings), symbol: "exclamationmark.triangle"
+                )
             }
         }
     }

@@ -50,6 +50,18 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
     #"{"jsonrpc":"2.0","id":\#(id),"method":"tools/call","params":{"name":"\#(tool)","arguments":\#(arguments)}}"#
 }
 
+private let clientCapabilities = #""io.modelcontextprotocol/clientCapabilities":{}"#
+
+private func version(_ version: String) -> String { #""io.modelcontextprotocol/protocolVersion":"\#(version)""# }
+
+/// A request as of 2026-07-28: it says itself which version it is in and who asks.
+/// The name may be left out.
+private func stateless(_ id: Int, _ method: String, _ params: String = "", client: String? = "new-agent") -> String {
+    let name = client.map { #","io.modelcontextprotocol/clientInfo":{"name":"\#($0)","version":"1"}"# } ?? ""
+    let meta = #"{\#(version("2026-07-28")),\#(clientCapabilities)\#(name)}"#
+    return #"{"jsonrpc":"2.0","id":\#(id),"method":"\#(method)","params":{"_meta":\#(meta)\#(params)}}"#
+}
+
 @Suite struct AgentRelayTests {
     @Test("The handshake keeps a version both sides know")
     func handshake() {
@@ -58,9 +70,18 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         relay.receive(#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#)
         relay.receive(#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#)
         let versions = lines.messages.compactMap { ($0["result"] as? [String: Any])?["protocolVersion"] as? String }
-        #expect(versions == ["2025-03-26", AgentRelay.versions[0]])
+        #expect(versions == ["2025-03-26", "2025-11-25"])
         #expect(lines.messages.count == 3)
         #expect(lines.messages[1]["id"] as? String == "a")
+    }
+
+    @Test("Every version with a handshake is accepted", arguments: [
+        "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05",
+    ])
+    func knownVersion(version: String) {
+        let (relay, lines) = makeRelay(socketURL())
+        relay.receive(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"\#(version)"}}"#)
+        #expect((lines.messages.last?["result"] as? [String: Any])?["protocolVersion"] as? String == version)
     }
 
     @Test("There is a tool to read, one to act and one to stop, and none to approve")
@@ -73,13 +94,27 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
     @Test("Bad messages get an error and nothing breaks", arguments: [
         ("{", -32700), ("[]", -32600), ("{\"id\":1}", -32600),
         (#"{"jsonrpc":"2.0","id":1,"method":"resources/list"}"#, -32601),
-        (call(1, "approve"), -32602), (call(1, "connect"), -32602), (call(1, "act"), -32602),
-        (call(1, "click"), -32602), (call(1, "type", #"{"id":"e1"}"#), -32602), (call(1, "press", #"{"keys":""}"#), -32602),
+        (call(1, "approve"), -32602), (call(1, "connect"), -32602), (call(1, "rename"), -32602),
+        (call(1, "act"), -32602),
     ])
     func errors(line: String, code: Int) {
         let (relay, lines) = makeRelay(socketURL())
         relay.receive(line)
         #expect((lines.messages.last?["error"] as? [String: Any])?["code"] as? Int == code)
+    }
+
+    /// A protocol error may never reach the model; a tool error does, and it can try again.
+    @Test("A missing argument is a tool error that names it", arguments: [
+        (call(1, "click"), "`id`"), (call(1, "type", #"{"id":"e1"}"#), "`text`"),
+        (call(1, "press", #"{"keys":""}"#), "`keys`"),
+    ])
+    func missingArgument(line: String, name: String) async throws {
+        let (relay, lines) = makeRelay(socketURL())
+        relay.receive(line)
+        let answer = try await lines.answer(1)
+        #expect(answer.isError)
+        #expect(answer.text.contains(name))
+        #expect(lines.messages.last?["error"] == nil)
     }
 
     @Test("Without the app the agent hears what to do")
@@ -89,6 +124,117 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         let answer = try await lines.answer(1)
         #expect(answer.isError)
         #expect(answer.text.contains("Settings"))
+    }
+
+    private func freshRelay() -> (AgentRelay, Lines) {
+        let lines = Lines()
+        return (AgentRelay(url: socketURL()) { lines.add($0) }, lines)
+    }
+
+    @Test("Without a handshake an agent can ask what Skyfall is")
+    func discover() throws {
+        let (relay, lines) = freshRelay()
+        relay.receive(stateless(1, "server/discover"))
+        let result = try #require(lines.messages.last?["result"] as? [String: Any])
+        #expect(result["supportedVersions"] as? [String] == ["2026-07-28"])
+        #expect((result["capabilities"] as? [String: Any])?["tools"] != nil)
+        #expect((result["instructions"] as? String)?.isEmpty == false)
+    }
+
+    @Test("Every result without a handshake has what 2026-07-28 requires", arguments: [
+        ("server/discover", "", true), ("tools/list", "", true),
+        ("tools/call", #","name":"click","arguments":{}"#, false), ("tools/call", #","name":"look""#, false),
+    ])
+    func statelessResult(method: String, params: String, cached: Bool) async throws {
+        let (relay, lines) = freshRelay()
+        relay.receive(stateless(1, method, params))
+        for _ in 0..<500 where lines.messages.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        let result = try #require(lines.messages.last?["result"] as? [String: Any])
+        #expect(result["resultType"] as? String == "complete")
+        let server = (result["_meta"] as? [String: Any])?["io.modelcontextprotocol/serverInfo"] as? [String: Any]
+        #expect(server?["name"] as? String == "skyfall")
+        #expect(server?["version"] is String)
+        #expect((result["ttlMs"] as? Int ?? -1 >= 0) == cached)
+        #expect((result["cacheScope"] as? String == "public") == cached)
+    }
+
+    @Test("A version Skyfall does not speak is refused with the ones it does", arguments: [
+        ("server/discover", "2099-01-01"), ("tools/list", "1900-01-01"), ("tools/call", "2025-11-25"),
+    ])
+    func unknownVersion(method: String, asked: String) throws {
+        let (relay, lines) = freshRelay()
+        relay.receive(#"{"jsonrpc":"2.0","id":7,"method":"\#(method)","params":{"_meta":{\#(version(asked)),\#(clientCapabilities)}}}"#)
+        #expect(lines.messages.last?["id"] as? Int == 7)
+        let error = try #require(lines.messages.last?["error"] as? [String: Any])
+        #expect(error["code"] as? Int == -32022)
+        let data = error["data"] as? [String: Any]
+        #expect(data?["supported"] as? [String] == ["2026-07-28"])
+        #expect(data?["requested"] as? String == asked)
+    }
+
+    @Test("A request without the metadata it needs, or for what is gone, gets an error", arguments: [
+        (#"{"jsonrpc":"2.0","id":1,"method":"server/discover"}"#, -32602),
+        (#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{\#(version("2026-07-28"))}}}"#, -32602),
+        (#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{\#(clientCapabilities)}}}"#, -32602),
+        (stateless(1, "tools/call", #","name":"approve""#), -32602),
+        (stateless(1, "ping"), -32601),
+    ])
+    func statelessErrors(line: String, code: Int) {
+        let (relay, lines) = freshRelay()
+        relay.receive(line)
+        #expect((lines.messages.last?["error"] as? [String: Any])?["code"] as? Int == code)
+    }
+
+    @Test("The handshake still works after a look at the new version, and never gives that one")
+    func handshakeAfterDiscover() throws {
+        let (relay, lines) = freshRelay()
+        relay.receive(stateless(1, "server/discover"))
+        relay.receive(#"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2026-07-28"}}"#)
+        #expect((lines.messages.last?["result"] as? [String: Any])?["protocolVersion"] as? String == "2025-11-25")
+        // Some other metadata does not make it a request of the new version.
+        relay.receive(#"{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"_meta":{"progressToken":1}}}"#)
+        let result = try #require(lines.messages.last?["result"] as? [String: Any])
+        #expect(result["tools"] != nil)
+        #expect(result["resultType"] == nil)
+    }
+
+    @Test("The app sees an agent that makes no handshake, and each call has its own name")
+    func statelessPresence() async throws {
+        let url = socketURL()
+        let calls = Calls()
+        let server = AgentServer(url: url) { call in
+            calls.add(call, 1)
+            if call.tool == .connect { while !Task.isCancelled { try? await Task.sleep(for: .seconds(60)) } }
+            calls.add(call, -1)
+            return AgentReply("")
+        }
+        #expect(server.start())
+        defer { server.stop() }
+        let relay = AgentRelay(url: url, directory: "/tmp/project", retryMs: 20) { _ in }
+        defer { relay.stopAll() }
+        relay.receive(#"{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{\#(version("2099-01-01")),\#(clientCapabilities)}}}"#)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(calls.present == 0)
+
+        relay.receive(stateless(2, "tools/list"))
+        try await calls.wait { $0.present == 1 }
+        #expect(calls.last?.client == "new-agent")
+        let session = try #require(calls.last?.session)
+
+        relay.receive(stateless(3, "tools/call", #","name":"look""#, client: "other-agent"))
+        try await calls.wait { $0.last?.tool == .look }
+        #expect(calls.last?.client == "other-agent")
+        #expect(calls.last?.session == session)
+        #expect(calls.last?.lastClient == nil)
+        try await calls.wait { $0.renamed == "other-agent" }
+
+        // The name is not made up for the agent, only its limits are asked for.
+        relay.receive(stateless(4, "tools/call", #","name":"screenshot""#, client: nil))
+        try await calls.wait { $0.last?.tool == .screenshot }
+        #expect(calls.last?.client == "A coding agent")
+        #expect(calls.last?.lastClient == "other-agent")
+        #expect(calls.renamed == "other-agent")
+        #expect(calls.present == 1)
     }
 
     @Test("The app sees an agent from its start to its end, and again after the app was away")
@@ -133,15 +279,20 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         private let lock = NSLock()
         private var seen: AgentCall?
         private var count = 0
+        private var name: String?
 
         func add(_ call: AgentCall, _ change: Int) {
             lock.withLock {
+                // Comes on its own thread, before or after the call with the name.
+                if call.tool == .rename { return name = call.client }
                 if call.tool == .connect { count += change }
                 if change > 0 { seen = call }
             }
         }
 
         var last: AgentCall? { lock.withLock { seen } }
+        /// The last name the app was told after `connect`.
+        var renamed: String? { lock.withLock { name } }
         var present: Int { lock.withLock { count } }
 
         func wait(_ condition: (Calls) -> Bool) async throws {
@@ -162,6 +313,16 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
     }
 }
 
+private final class Sessions: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: String?
+
+    var last: String? {
+        get { lock.withLock { stored } }
+        set { lock.withLock { stored = newValue } }
+    }
+}
+
 @Suite struct AgentTaskTests {
     /// Relay, socket and session together, over the fixture window.
     private final class Setup {
@@ -171,6 +332,9 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         let lines: Lines
         let socket: URL
         let model = FakeModel()
+        private let sessions = Sessions()
+        /// What the last call carried.
+        var lastSession: String? { sessions.last }
 
         init(_ settings: AgentSettings = AgentSettings(isOn: true), policy: ActingPolicy = .always) throws {
             let url = SkyfallCore.repoRoot().appendingPathComponent("tests/fixtures/skyfall_fixture_tree.txt")
@@ -179,7 +343,11 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
             self.harness = harness
             socket = socketURL()
             let driver = harness.driver
-            server = AgentServer(url: socket) { await driver.answer($0, settings: settings) }
+            let sessions = sessions
+            server = AgentServer(url: socket) { call in
+                sessions.last = call.session
+                return await driver.answer(call, settings: settings)
+            }
             try #require(server.start())
             (relay, lines) = makeRelay(socket)
         }
@@ -354,6 +522,21 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         setup.harness.enableLive()
         try await setup.click(1, "Search")
         let answer = try await setup.lines.answer(1)
+        #expect(answer.isError == isHeld, "\(answer.text)")
+        #expect(setup.harness.postedAnything() != isHeld)
+    }
+
+    @Test("A call without a name, or with an empty one, is held to the limits of the last name", arguments: [
+        ("test-agent", nil, true), ("test-agent", " ", true), ("A coding agent", nil, true),
+        ("other", nil, false), ("test-agent", "other", false),
+    ])
+    func unnamedCall(limited: String, name: String?, isHeld: Bool) async throws {
+        let setup = try Setup(Self.limited(AgentLimits(readsOnly: true), client: limited))
+        setup.harness.enableLive()
+        let id = try await setup.id("Search")
+        setup.relay.receive(stateless(1, "tools/list", client: "test-agent"))
+        setup.relay.receive(stateless(2, "tools/call", #","name":"click","arguments":{"id":"\#(id)"}"#, client: name))
+        let answer = try await setup.lines.answer(2)
         #expect(answer.isError == isHeld, "\(answer.text)")
         #expect(setup.harness.postedAnything() != isHeld)
     }
@@ -619,6 +802,27 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         #expect(try await setup.lines.answer(1).isError)
     }
 
+    @Test("A confirmed button is clicked beside another of its name, unless that one is new", arguments: [true, false])
+    func confirmedTwin(wasThere: Bool) async throws {
+        let setup = try Setup(AgentSettings(isOn: true, asksForEachApp: false))
+        setup.harness.enableLive()
+        let url = SkyfallCore.repoRoot().appendingPathComponent("tests/fixtures/skyfall_fixture_tree.txt")
+        let elements = try parseTreeFile(url)
+        let target = try #require(elements.first { $0.label == "Move to Trash" })
+        var twin = target
+        twin.y += 140
+        setup.harness.probe.setElements(wasThere ? elements + [twin] : elements)
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        setup.harness.probe.setElements(elements + [twin])
+        setup.click()
+        #expect(setup.harness.driver.confirmPendingRequest())
+        let answer = try await setup.lines.answer(1)
+        #expect(answer.isError == !wasThere, "\(answer.text)")
+        let click = "mouseDown \(Int(target.center.x)),\(Int(target.center.y))"
+        #expect(setup.harness.poster.events.contains(click) == wasThere)
+    }
+
     @Test("The owner's own request is not made stricter")
     func ownRequest() async throws {
         let setup = try Setup(policy: .neverAsk)
@@ -757,6 +961,158 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         try await setup.harness.collector.waitUntil { $0.filter(Self.isPermission).count == 2 }
         setup.harness.driver.globalStop()
         #expect(try await otherLines.answer(5).isError)
+    }
+
+    /// The person clicks "Don't Ask Again" on the question that waits.
+    private static func stopAsking(_ setup: Setup) {
+        setup.click()
+        #expect(setup.harness.driver.confirmAndStopAsking())
+    }
+
+    private static func confirms(_ setup: Setup) -> Int {
+        setup.harness.collector.all.filter(isConfirm).count
+    }
+
+    @Test("After Don't Ask Again an agent is not asked about in that app, and another agent is")
+    func quietApp() async throws {
+        let setup = try Setup()
+        setup.harness.enableLive()
+        // Every step would be doubted.
+        setup.model.doubt = 1
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        #expect(setup.harness.session.snapshot.confirmDetails?.quietApp == "Skyfall Fixture")
+        // Neither a voice nor a program can end the questions.
+        #expect(!setup.harness.driver.confirmAndStopAsking())
+        #expect(!setup.harness.postedAnything())
+        Self.stopAsking(setup)
+        #expect(try await !setup.lines.answer(1).isError)
+
+        // Neither the rules, the second opinion nor the app's own question.
+        for (request, name) in [(2, "Move to Trash"), (3, "Search")] {
+            try await setup.click(request, name)
+            let answer = try await setup.lines.answer(request)
+            #expect(!answer.isError, "\(answer.text)")
+        }
+        #expect(Self.confirms(setup) == 1)
+        #expect(!setup.harness.collector.all.contains(where: Self.isPermission))
+
+        // The same name on another connection has to ask.
+        let (other, otherLines) = makeRelay(setup.socket)
+        defer { other.stopAll() }
+        other.receive(call(4, "look"))
+        let text = try await otherLines.answer(4).text
+        let line = try #require(text.split(separator: "\n").first { $0.contains("Move to Trash") })
+        let id = try #require(line.split(separator: "[").last?.split(separator: "]").first)
+        other.receive(call(5, "click", "{\"id\":\"\(id)\"}"))
+        try await setup.harness.collector.waitUntil { $0.filter(Self.isConfirm).count == 2 }
+        setup.harness.driver.globalStop()
+        #expect(try await otherLines.answer(5).isError)
+    }
+
+    @Test("Don't Ask Again ends when the person takes it back, and when the agent goes", arguments: [true, false])
+    func quietAppEnds(takenBack: Bool) async throws {
+        let setup = try Setup()
+        setup.harness.enableLive()
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        Self.stopAsking(setup)
+        #expect(try await !setup.lines.answer(1).isError)
+        let session = try #require(setup.lastSession)
+        #expect(setup.harness.driver.quietApps(session: session) == ["test.fixture": "Skyfall Fixture"])
+        guard takenBack else {
+            setup.relay.stopAll()
+            for _ in 0..<500 where !setup.harness.driver.quietApps(session: session).isEmpty {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(setup.harness.driver.quietApps(session: session).isEmpty)
+            return
+        }
+        setup.harness.driver.askAgain(session: session, app: "test.fixture")
+        #expect(setup.harness.driver.quietApps(session: session).isEmpty)
+        try await setup.click(2, "Move to Trash")
+        try await setup.harness.collector.waitUntil { $0.filter(Self.isConfirm).count == 2 }
+        setup.harness.driver.globalStop()
+        #expect(try await setup.lines.answer(2).isError)
+        // The app itself is asked for again too.
+        try await setup.click(3, "Search")
+        try await setup.wait(for: Self.isPermission)
+        setup.harness.driver.globalStop()
+        #expect(try await setup.lines.answer(3).isError)
+    }
+
+    @Test("Browsers, code editors and an app without an identifier are asked about each time", arguments: [
+        "com.apple.Safari", "com.google.Chrome.canary", "com.microsoft.VSCode", nil,
+    ])
+    func neverQuiet(bundleId: String?) async throws {
+        let setup = try Setup()
+        setup.harness.enableLive()
+        setup.harness.driver.appIdentifierProvider = { _ in bundleId }
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        let details = try #require(setup.harness.session.snapshot.confirmDetails)
+        #expect(details.quietApp == nil)
+        setup.click()
+        #expect(!setup.harness.driver.confirmAndStopAsking())
+        #expect(!setup.harness.postedAnything())
+        setup.harness.driver.globalStop()
+        #expect(try await setup.lines.answer(1).isError)
+    }
+
+    @Test("A button that gives a permission asks after Don't Ask Again too", arguments: ["Allow", "Zezwól", "허용", "允许"])
+    func quietAppPermission(label: String) async throws {
+        let setup = try Setup()
+        setup.harness.enableLive()
+        let tree = FileManager.default.temporaryDirectory.appendingPathComponent("sf-\(UUID().uuidString).txt")
+        try "AXButton|Move to Trash|220|80|120|28\nAXButton|\(label)|40|80|80|28\n".write(to: tree, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: tree) }
+        setup.harness.driver.treeFileOverride = tree
+        setup.harness.probe.setElements(try parseTreeFile(tree))
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        Self.stopAsking(setup)
+        #expect(try await !setup.lines.answer(1).isError)
+        try await setup.click(2, label)
+        try await setup.harness.collector.waitUntil { $0.filter(Self.isConfirm).count == 2 }
+        #expect(setup.harness.session.snapshot.confirmDetails?.quietApp == nil)
+        setup.harness.driver.globalStop()
+        #expect(try await setup.lines.answer(2).isError)
+    }
+
+    @Test("Off-limits and blocked apps and an agent's limits stand above Don't Ask Again", arguments: ["blocked", "terminal", "limits"])
+    func quietAppLimits(by what: String) async throws {
+        let setup = try Setup()
+        setup.harness.enableLive()
+        try await Task.sleep(for: .milliseconds(200))
+        try await setup.click(1, "Move to Trash")
+        try await setup.wait(for: Self.isConfirm)
+        Self.stopAsking(setup)
+        #expect(try await !setup.lines.answer(1).isError)
+        let done = setup.harness.poster.events.count
+        switch what {
+        case "blocked":
+            let defaults = try #require(UserDefaults(suiteName: setup.harness.defaultsSuite))
+            LiveSettings(defaults: defaults).blockApp(bundleId: "test.fixture", name: "Skyfall Fixture")
+        case "terminal":
+            setup.harness.driver.appIdentifierProvider = { _ in "com.apple.Terminal" }
+        default:
+            // The same connection, now held to reading.
+            var settings = AgentSettings(isOn: true)
+            settings.setLimits(AgentLimits(readsOnly: true), for: "test-agent")
+            var click = AgentCall(tool: .click, client: "test-agent", session: setup.lastSession)
+            click.id = try await setup.id("Move to Trash")
+            let answer = await setup.harness.driver.answer(click, settings: settings)
+            #expect(answer.isError && answer.text.contains("read the screen only"), "\(answer.text)")
+            #expect(setup.harness.poster.events.count == done)
+            return
+        }
+        try await setup.click(2, "Move to Trash")
+        #expect(try await setup.lines.answer(2).isError)
+        #expect(setup.harness.poster.events.count == done)
     }
 
     @Test("An id means one control: when that is gone, another of its name is not clicked")
@@ -1061,6 +1417,19 @@ private func call(_ id: Int, _ tool: String, _ arguments: String = "{}") -> Stri
         defer { try? FileManager.default.removeItem(at: url) }
         #expect(!AgentServer(url: url) { _ in AgentReply("") }.start())
         #expect(try Data(contentsOf: url) == Data("mine".utf8))
+    }
+
+    @Test("Two sets of limits together let through only what both do")
+    func narrowedLimits() {
+        let soon = Date(timeIntervalSince1970: 1), later = Date(timeIntervalSince1970: 2)
+        let one = AgentLimits(apps: ["a": "A", "b": "B"], until: later)
+        let two = AgentLimits(readsOnly: true, apps: ["b": "B", "c": "C"], until: soon)
+        let both = AgentLimits(readsOnly: true, apps: ["b": "B"], until: soon)
+        #expect(one.narrowed(by: two) == both)
+        #expect(two.narrowed(by: one) == both)
+        #expect(one.narrowed(by: AgentLimits()) == one)
+        #expect(AgentLimits().narrowed(by: one) == one)
+        #expect(AgentLimits(apps: ["a": "A"]).narrowed(by: AgentLimits(apps: ["c": "C"])).apps == [:])
     }
 
     @Test("Limits are kept by the shown name, and unreadable ones switch agents off")

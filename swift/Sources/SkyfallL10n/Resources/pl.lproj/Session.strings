@@ -62,6 +62,9 @@
 "confirm.summary" = "%@ %@ w aplikacji %@";
 "confirm.front" = "na wierzchu";
 "confirm.page" = "na stronie";
+"confirm.quiet" = "Nie pytaj ponownie";
+"confirm.quiet.detail" = "„Nie pytaj ponownie” obejmuje też wysyłanie, usuwanie i zakupy w aplikacji %@, do rozłączenia agenta.";
+"confirm.quietIn" = "Potwierdź i nie pytaj ponownie w aplikacji %@";
 "confirm.request" = "polecenie";
 "confirm.in" = "w „%@”";
 "confirm.scrollAmount" = "Przewiń %@ %@×";
@@ -193,6 +196,7 @@
 "status.micFailed" = "nie udało się uruchomić mikrofonu (%@)";
 "status.voiceUnavailable" = "rozpoznawanie mowy niedostępne (brakuje biblioteki sherpa-onnx, modelu Parakeet lub Silero VAD)";
 "status.qwen3Unavailable" = "rozpoznawanie mowy niedostępne (brakuje biblioteki sherpa-onnx, modelu Qwen3-ASR lub Silero VAD)";
+"status.peelUnavailable" = "rozpoznawanie mowy niedostępne (brakuje biblioteki sherpa-onnx, modelu Peel Listen lub Silero VAD)";
 "status.appleFailed" = "rozpoznawanie mowy Apple niedostępne (%@)";
 "status.walkFailed" = "nie udało się odczytać ekranu (%@)";
 "status.cascadeFailed" = "przetwarzanie nie powiodło się (%@)";

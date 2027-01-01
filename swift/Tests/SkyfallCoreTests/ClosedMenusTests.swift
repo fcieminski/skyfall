@@ -136,6 +136,119 @@ import Testing
         #expect(windowCommand(request) == nil)
     }
 
+    @Test("A window of some size is refused, not guessed at (#105)", arguments: [
+        "can you resize this window to be about half as wide?", "make this window smaller", "make the window a bit wider",
+        "resize the window to 800 by 600", "resize the window to 800x600", "make the window 50% smaller",
+        "shrink this window", "make my window twice as tall, please", "make the window half the size of the screen",
+    ])
+    func windowSize(request: String) throws {
+        let zoom = Element(id: "A", role: "AXZoomButton", label: "zoom", x: 0, y: 0, width: 9, height: 9, enabled: true)
+        let decision = try #require(menuDecision(
+            request, screen: [zoom], frontApp: nil, timings: Timings(), totalStarted: .now(), menus: { windowMenus }
+        ))
+        guard case .decline? = decision.actions.first else { Issue.record("\(decision.actions)"); return }
+        #expect(decision.actions.count == 1)
+        // The planner would look for a control to click instead.
+        #expect(decision.requiresAnswer)
+        #expect(!decision.needsConfirmation)
+        // No earlier rule takes the request for something else.
+        var timings = Timings()
+        let args = ActArgs(
+            task: request, treeFile: nil, image: nil, threshold: 0.5, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/none"), litertLib: nil, dispatchDir: nil
+        )
+        #expect(cascadeRules(args, elements: [zoom], frontApp: nil, timings: &timings, totalStarted: .now()) == nil)
+    }
+
+    @Test("Not a request for a window size", arguments: [
+        "resize this window", "make the window full screen", "maximize this window", "make a new window",
+        "make the text in this window bigger", "make this window's text bigger", "make it smaller", "make this smaller",
+        "resize the image to 800 by 600", "resize the window to the left half", "don't make the window smaller",
+        "make the window smaller and then click save", "how do I make this window smaller?", "set the window title to 2",
+        "make the window transparent", "narrow the search", "make the window color darker",
+    ])
+    func notAWindowSize(request: String) {
+        #expect(!asksForWindowSize(request))
+    }
+
+    @Test("An app's own command or button for the size is still used")
+    func ownWindowSize() {
+        let button = Element(
+            id: "A", role: "AXButton", label: "Shrink Window", x: 0, y: 0, width: 9, height: 9, enabled: true
+        )
+        let own = command("Window > Make Window Smaller")
+        #expect(menuCommand("make the window smaller", screen: [], menus: { [own] })?.label == "Make Window Smaller")
+        #expect(!refusesWindowSize("shrink this window", screen: [button], menus: { windowMenus }))
+        #expect(!refusesWindowSize("make this window smaller", screen: [], menus: { [own] }))
+        #expect(refusesWindowSize("make this window smaller", screen: [button], menus: { windowMenus }))
+    }
+
+    @Test("A window size later in a request is refused too")
+    func windowSizeStep() throws {
+        let step = try next("open the budget and then make the window half as wide", ["click Budget"], menus: windowMenus)
+        guard case .refuse = step else { Issue.record("\(step)"); return }
+    }
+
+    private static let windowUndos = [
+        "You made it full screen, can you please undo that?", "you made the window full screen. undo that",
+        "Oops, you resized the window, undo it please", "undo the window change", "undo the full screen",
+        "no, that made my window too big, undo",
+    ]
+
+    private func decide(_ request: String, screen: [Element] = [], menus: [Element]) -> Decision? {
+        menuDecision(
+            request, screen: screen, frontApp: nil, timings: Timings(), totalStarted: .now(), menus: { menus }
+        )
+    }
+
+    @Test("Undoing a window change uses the Window menu (#105)", arguments: windowUndos)
+    func windowUndo(request: String) throws {
+        let back = command("Window > Move & Resize > Return to Previous Size", enabled: false)
+        let exit = command("View > Exit Full Screen")
+        #expect(try #require(decide(request, menus: windowMenus)).element?.label == "Return to Previous Size")
+        // In full screen there is no size to return to.
+        #expect(try #require(decide(request, menus: [back, exit])).element?.label == "Exit Full Screen")
+        #expect(try #require(decide(request, menus: [windowMenus.last!, exit])).element?.label == "Exit Full Screen")
+        // No earlier rule takes the request for something else.
+        var timings = Timings()
+        let args = ActArgs(
+            task: request, treeFile: nil, image: nil, threshold: 0.5, noVision: true, shortlist: nil,
+            model: URL(fileURLWithPath: "/none"), litertLib: nil, dispatchDir: nil
+        )
+        #expect(cascadeRules(args, elements: [], frontApp: nil, timings: &timings, totalStarted: .now()) == nil)
+    }
+
+    @Test("With nothing to undo it says so, and clicks nothing", arguments: windowUndos)
+    func windowUndoRefused(request: String) throws {
+        let row = Element(id: "A", role: "AXButton", label: "Screen notes", x: 0, y: 0, width: 9, height: 9, enabled: true)
+        let decision = try #require(decide(request, screen: [row], menus: menus))
+        guard case .decline? = decision.actions.first else { Issue.record("\(decision.actions)"); return }
+        #expect(decision.requiresAnswer)
+        let step = try next(request, [], menus: menus)
+        guard case .refuse = step else { Issue.record("\(step)"); return }
+    }
+
+    @Test("Undoing a window change is one step", arguments: windowUndos)
+    func windowUndoEnds(request: String) throws {
+        let first = try next(request, [], menus: windowMenus)
+        guard case .click(let element) = first else { Issue.record("\(first)"); return }
+        #expect(element.label == "Return to Previous Size")
+        for done in ["click Return to Previous Size", "click Exit Full Screen"] {
+            let end = try next(request, [done], menus: windowMenus)
+            guard case .complete = end else { Issue.record("\(end)"); return }
+        }
+    }
+
+    @Test("Another undo is not about the window", arguments: [
+        "undo", "undo that", "undo typing", "you deleted the wrong line, undo that", "undo the window title",
+        "you made the text too big, undo that", "you closed the window, undo that", "undo close window",
+        "make the window full screen", "you made it full screen", "don't undo the window change",
+        "you made it full screen, undo that and click save", "how do I undo the window resize?",
+    ])
+    func notAWindowUndo(request: String) {
+        #expect(!undoesWindowChange(request))
+    }
+
     @Test("The app's own command and button come before the ones of macOS")
     func ownCommandFirst() {
         let own = windowMenus + [command("Window > Center Window")]

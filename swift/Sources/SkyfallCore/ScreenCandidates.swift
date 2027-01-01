@@ -62,12 +62,23 @@ func labelScore(_ label: String, taskWords: Set<String>) -> Int {
         } else if let groups = synonymGroups[word],
             taskWords.contains(where: { !(synonymGroups[$0]?.isDisjoint(with: groups) ?? true) }) {
             score += 6
+        } else if word.count >= 2, !word.allSatisfy(\.isASCII),
+            taskWords.contains(where: { $0.contains(word) }) {
+            score += 8
         } else if word.count >= 4,
             taskWords.contains(where: { $0.count >= 4 && ($0.hasPrefix(word) || word.hasPrefix($0)) }) {
             score += 3
         }
     }
     return score
+}
+
+/// The label's score, or half of what the control's hint scores when that is
+/// more: a name that says it goes before a description that does.
+private func controlScore(_ element: Element, taskWords: Set<String>) -> Int {
+    let named = labelScore(element.label, taskWords: taskWords)
+    guard let hint = element.hint else { return named }
+    return max(named, labelScore(hint, taskWords: taskWords) / 2)
 }
 
 /// Rank a screen for one request. `top` fits the decide prompt with ids
@@ -80,7 +91,10 @@ public func screenCandidates(
     guard elements.count > maxModelIds else {
         return (withIds(elements, ids), [])
     }
-    let taskWords = Set(words(task)).subtracting(rankingStopWords)
+    var taskWords = Set(words(task)).subtracting(rankingStopWords)
+    if let target = Language.clickTarget(task) {
+        taskWords.formUnion(Set(words(target)).subtracting(rankingStopWords))
+    }
     let displays = activeDisplays()
     let ranked = elements.enumerated().map { index, element in
         let center = element.center
@@ -90,7 +104,7 @@ public func screenCandidates(
             || displays.contains { $0.contains(x: center.x, y: center.y) }
         return (
             index: index,
-            score: labelScore(element.label, taskWords: taskWords)
+            score: controlScore(element, taskWords: taskWords)
                 + (element.enabled && isTextField(element.role) ? 2 : 0),
             usable: (element.enabled ? 1 : 0) + (onScreen ? 1 : 0),
             element: placed
@@ -131,8 +145,10 @@ func overflowPick(
         let slice = args.overflow.dropFirst(batch * maxModelIds).prefix(maxModelIds)
         if slice.isEmpty { return nil }
         let elements = withIds(Array(slice), ids)
-        let modelElements = elements.map { ModelElement(role: $0.role, label: $0.label) }
-        let decision = try model.decide(modelElements, task: args.task, shortlist: nil)
+        let modelElements = elements.map { ModelElement($0) }
+        let decision = try decideClick(
+            model, modelElements, task: args.task, threshold: max(args.threshold, overflowThreshold)
+        )
         timings.decideMs = (timings.decideMs ?? 0) + decision.prefillMs + decision.decideMs
         guard let index = decision.index, index < elements.count,
             decision.p >= max(args.threshold, overflowThreshold)
