@@ -78,4 +78,28 @@ struct AXWalkAndElementIdsTests {
         let raw = readElement(attrs: password)
         #expect(raw?.label == "Password")
     }
+
+    @Test("The help tag of a control with a name is kept beside it; alone it is the name")
+    func readElementKeepsTheHelpTag() {
+        func read(title: String?, help: String?, secure: Bool = false) -> RawElement? {
+            var attrs: [String: CFTypeRef] = [
+                "AXRole": (secure ? "AXTextField" : "AXButton") as CFString,
+                "AXPosition": axPointValue(10, 10),
+                "AXSize": axSizeValue(40, 24),
+            ]
+            if secure { attrs["AXSubrole"] = "AXSecureTextField" as CFString }
+            if let title { attrs["AXTitle"] = title as CFString }
+            if let help { attrs["AXHelp"] = help as CFString }
+            return readElement(attrs: attrs)
+        }
+        let named = read(title: "Share", help: "Send this page to someone")
+        #expect(named?.label == "Share" && named?.help == "Send this page to someone")
+        let unnamed = read(title: nil, help: "Send this page to someone")
+        #expect(unnamed?.label == "Send this page to someone" && unnamed?.help == nil)
+        #expect(read(title: "Share", help: nil)?.help == nil)
+        #expect(read(title: "Share", help: "  ")?.help == nil)
+        // Nothing beside a password field goes to the prompt.
+        let secret = read(title: "Password", help: "At least 12 characters", secure: true)
+        #expect(secret?.label == "Password" && secret?.help == nil)
+    }
 }

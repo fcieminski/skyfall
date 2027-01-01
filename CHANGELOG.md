@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Finds controls by what the app says they do:** many apps describe a button in its
+  tooltip ("Show or hide the sidebar"). Skyfall now tells the model that beside the name,
+  so a request that does not use the name can still find the control. Not for Finder, Notes,
+  System Settings, Calendar and Freeform, which have descriptions written for them, and not
+  for web pages, where such text is the page's own.
 - **Connect T3 Code in Settings › Agents:** Skyfall detects T3 Code on this Mac and adds or
   removes its `mcpServers.skyfall` stdio entry in `~/.t3/userdata/settings.json` (respecting
   `T3CODE_HOME`), keeping unrelated settings and permissions untouched.

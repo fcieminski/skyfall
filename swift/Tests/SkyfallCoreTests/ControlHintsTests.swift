@@ -101,6 +101,63 @@ private final class HintedModel: Model, @unchecked Sendable {
         #expect(after[1].hint == nil)
     }
 
+    @Test("an app's own help tag is the hint: its first sentence, on one line, in whole words")
+    func helpTag() {
+        func hint(_ help: String, _ label: String, role: String = "AXButton") -> String? {
+            ControlHints.hint(help: help, role: role, label: label)
+        }
+        #expect(hint("Show or hide the sidebar", "Sidebar") == "Show or hide the sidebar")
+        #expect(hint("Send this page to someone. Opens the share sheet.", "Share") == "Send this page to someone")
+        #expect(hint("Compose\n  a new\tmessage", "New") == "Compose a new message")
+        #expect(hint("Zamknij okno\u{2028}i zapisz", "Zamknij") == "Zamknij okno i zapisz")
+        // The prompt has the name in quotes.
+        #expect(hint("Adds the \"current\" page", "Plus") == "Adds the 'current' page")
+        #expect(hint("Search mail, people and files…", "Search", role: "AXTextField") == "Search mail, people and files")
+        let long = hint("Create a new document from a template and open it in a separate window right away", "New")
+        #expect(long == "Create a new document from a template and open it in a")
+        #expect((long?.count ?? 0) <= ControlHints.helpMaxChars)
+        #expect(hint(String(repeating: "x", count: 90), "New") == nil)
+    }
+
+    @Test("a help tag that only repeats the name, or belongs to what someone wrote, is no hint")
+    func helpTagThatSaysNothing() {
+        #expect(ControlHints.hint(help: "Sidebar", role: "AXButton", label: "Sidebar") == nil)
+        #expect(ControlHints.hint(help: "Share", role: "AXButton", label: "Share…") == nil)
+        #expect(ControlHints.hint(help: "   ", role: "AXButton", label: "New") == nil)
+        #expect(ControlHints.hint(help: "…", role: "AXButton", label: "New") == nil)
+        for role in ["AXRow", "AXCell", "AXStaticText", "AXTextArea", "AXImage", "AXMenuBarItem", "AXMenuItem"] {
+            #expect(ControlHints.hint(help: "Budget for next year", role: role, label: "Report") == nil)
+        }
+    }
+
+    @Test("an app without written hints keeps what it says itself, up to a number; a listed app keeps only the written ones")
+    func helpTagsOfAnApp() {
+        var share = item("Share")
+        share.hint = "Send this page to someone"
+        let other = ControlHints.adding(to: [share, item("Back")], bundleId: "com.example.app")
+        #expect(other.map(\.hint) == ["Send this page to someone", nil])
+        #expect(ControlHints.adding(to: [share], bundleId: nil).first?.hint == "Send this page to someone")
+
+        let many = (0..<ControlHints.helpMaxCount + 6).map { index -> Element in
+            var element = item("Tool \(index)")
+            element.hint = "does thing \(index)"
+            return element
+        }
+        let kept = ControlHints.adding(to: many, bundleId: "com.example.app")
+        #expect(kept.filter { $0.hint != nil }.count == ControlHints.helpMaxCount)
+        #expect(kept.first?.hint == "does thing 0" && kept.last?.hint == nil)
+        #expect(kept.map(\.label) == many.map(\.label))
+
+        // Notes has written hints: its own tag for Share gives way, and a
+        // control that is not listed gets none.
+        var unlisted = item("Pin")
+        unlisted.hint = "Keep this note at the top"
+        let notes = ControlHints.adding(to: [share, unlisted], bundleId: "com.apple.Notes")
+        #expect(notes[0].hint == ControlHints.hint(role: "AXButton", label: "Share", bundleId: "com.apple.Notes"))
+        #expect(notes[0].hint != "Send this page to someone")
+        #expect(notes[1].hint == nil)
+    }
+
     @Test("hints are short and keyed in lower case")
     func table() {
         for (_, controls) in ControlHints.byApp {

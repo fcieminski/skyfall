@@ -8,6 +8,9 @@ import Foundation
 // "none". The decide prompt therefore says after the name what a control does.
 // The name itself stays as it is: the safety checks, the verification question
 // and every rule still see only that.
+//
+// For the apps listed below the hints are written here. Any other app speaks
+// for itself: the help tag of a control, the text of its tooltip, is its hint.
 // ---------------------------------------------------------------------------
 
 /// The element decision for a click. Hints on other controls take some
@@ -46,9 +49,49 @@ public enum ControlHints {
         return controls[label.lowercased().replacingOccurrences(of: "\u{2011}", with: "-")]
     }
 
+    /// A hint from the app is no longer than the written ones.
+    static let helpMaxChars = 60
+    /// On one screen no more than this many: they all go into the prompt.
+    static let helpMaxCount = 24
+
+    /// What the app itself says the control does, from its help tag; nil when
+    /// that only repeats the name, or when the control shows what someone
+    /// wrote. The first sentence, on one line.
+    static func hint(help: String, role: String, label: String) -> String? {
+        guard !contentRoles.contains(role) else { return nil }
+        // The prompt puts the name in quotes and the hint on the same line.
+        var line = String.UnicodeScalarView()
+        for scalar in help.unicodeScalars {
+            let breaks = CharacterSet.controlCharacters.contains(scalar) || CharacterSet.newlines.contains(scalar)
+            line.append(breaks ? " " : scalar)
+        }
+        var text = cleanLabel(String(line).replacingOccurrences(of: "\"", with: "'"))
+        if let end = text.range(of: ". ") { text = String(text[..<end.lowerBound]) }
+        if text.count > helpMaxChars {
+            let cut = text.prefix(helpMaxChars)
+            // Whole words: half a word says something else.
+            guard let space = cut.lastIndex(of: " ") else { return nil }
+            text = String(cut[..<space])
+        }
+        while let last = text.last, ".,;:!… ".contains(last) { text.removeLast() }
+        let said = Set(words(text))
+        guard !said.isEmpty, !said.isSubset(of: Set(words(label))) else { return nil }
+        return text
+    }
+
     /// The elements of an app's screen, each with what it does where known.
+    /// An app listed below gets the hints written for it and no others: those
+    /// were tried with the model. Any other app keeps what it said itself.
     public static func adding(to elements: [Element], bundleId: String?) -> [Element] {
-        guard let bundleId, byApp[bundleId] != nil else { return elements }
+        guard let bundleId, byApp[bundleId] != nil else {
+            var left = helpMaxCount
+            return elements.map { element in
+                guard element.hint != nil else { return element }
+                var element = element
+                if left > 0 { left -= 1 } else { element.hint = nil }
+                return element
+            }
+        }
         return elements.map { element in
             var element = element
             element.hint = hint(role: element.role, label: element.label, bundleId: bundleId)
