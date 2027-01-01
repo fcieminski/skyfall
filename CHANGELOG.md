@@ -14,8 +14,8 @@
   you click yourself instead takes its place. Controls of web pages are not remembered.
   Settings › Actions turns it off and forgets what was learned.
 - **Model traces (off until you turn them on):** Settings › Privacy can save, for each
-  request of your own, your words, the names of the controls on the screen, the one the
-  model picked and how the request ended. The file stays on this Mac and only you can read
+  request of your own, your words, the names of the controls on the screen and what the
+  prompt said they do, the one the model picked and how the request ended. The file stays on this Mac and only you can read
   it; no screenshot, no text of a window and nothing Skyfall typed is saved.
   `skyfall traces summary` shows how requests ended in each app, and `skyfall traces export`
   turns the requests you let finish, and the controls you clicked yourself instead of the

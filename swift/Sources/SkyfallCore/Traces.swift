@@ -28,10 +28,14 @@ import Foundation
 public struct TraceElement: Codable, Sendable, Equatable {
     public var role: String
     public var label: String
+    /// What the control does, when the prompt said so after its name
+    /// (ControlHints.swift). Left out of the file when there was none.
+    public var hint: String?
 
-    public init(role: String, label: String) {
+    public init(role: String, label: String, hint: String? = nil) {
         self.role = role
         self.label = label
+        self.hint = hint
     }
 }
 
@@ -262,7 +266,7 @@ extension TraceEpisode {
     /// been wrong, but nobody said what was right.
     public var trainingRows: [TrainingRow] {
         guard let outcome else { return [] }
-        let decides = calls.filter { $0.kind == .decide }
+        let decides = askedOnce
         var rows: [TrainingRow] = []
         for name in outcome.personClicked ?? [] {
             for call in decides.reversed() {
@@ -287,6 +291,24 @@ extension TraceEpisode {
         return rows
     }
 
+    /// The decide calls, each step once. A pick the model was not sure of is
+    /// asked for again by names alone (ControlHints.swift): the same step,
+    /// and the prompt with what the controls do is the one to learn from.
+    private var askedOnce: [TraceRecord] {
+        var kept: [TraceRecord] = []
+        for call in calls where call.kind == .decide {
+            if let first = kept.last, first.text == call.text,
+                first.elements?.contains(where: { $0.hint != nil }) == true,
+                first.elements?.map(\.role) == call.elements?.map(\.role),
+                first.elements?.map(\.label) == call.elements?.map(\.label),
+                call.elements?.allSatisfy({ $0.hint == nil }) == true {
+                continue
+            }
+            kept.append(call)
+        }
+        return kept
+    }
+
     private static func row(
         _ call: TraceRecord, answer: Int, _ source: TrainingRow.Source, app: String?
     ) -> TrainingRow? {
@@ -294,7 +316,10 @@ extension TraceEpisode {
         guard let elements = call.elements, elements.count <= ids.count, elements.indices.contains(answer) else {
             return nil
         }
-        let lines = prefixLines(elements.enumerated().map { (String(ids[$0.offset]), $0.element.role, $0.element.label) })
+        let lines = prefixLines(
+            elements.enumerated().map { (String(ids[$0.offset]), $0.element.role, $0.element.label) },
+            hints: elements.map(\.hint)
+        )
         return TrainingRow(
             prompt: prefixText(lines) + suffixText(call.text), target: String(ids[answer]), source: source, app: app
         )

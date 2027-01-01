@@ -285,6 +285,49 @@ private final class CountingModel: Model {
         #expect(same.trainingRows.isEmpty)
     }
 
+    @Test("What a control does is written with it, and the row is the prompt that said so")
+    func hintedRow() throws {
+        var hinted = screen
+        hinted[2].hint = "send the note to someone else"
+        let log = makeLog()
+        let model = TracingModel(CountingModel(), log: log)
+        log.record(TraceRecord(.request, text: "pass it on", time: then, app: "Notepad"))
+        _ = try model.decide(hinted, task: "pass it on", shortlist: nil)
+        log.record(TraceRecord(
+            .outcome, text: "pass it on", time: then, answer: TraceRecord.done, steps: ["click Share"]
+        ))
+        let written = log.records()
+        #expect(written[1].elements?.map(\.hint) == [nil, nil, "send the note to someone else", nil])
+        let row = try #require(TraceEpisode.all(in: written)[0].trainingRows.first)
+        let shown = preparedSelection(hinted, task: "pass it on", shortlist: nil)
+        #expect(row.prompt == prefixText(shown.lines) + suffixText("pass it on"))
+        #expect(row.prompt.contains("\nC AXButton \"Share\" (send the note to someone else)\n"))
+        // A file written before controls were described is still read.
+        let old = try JSONDecoder().decode(
+            TraceElement.self, from: Data(#"{"role":"AXButton","label":"Share"}"#.utf8)
+        )
+        #expect(old == TraceElement(role: "AXButton", label: "Share"))
+    }
+
+    @Test("A pick asked for once more by names alone is one step, in the prompt that describes the controls")
+    func askedAgainByNames() {
+        var hinted = rows
+        hinted[2].hint = "send the note to someone else"
+        let asked = [
+            TraceRecord(.request, text: "pass it on", time: then, app: "Notepad"),
+            TraceRecord(.decide, text: "pass it on", time: then, elements: hinted, pick: 2, p: 0.6),
+            TraceRecord(.decide, text: "pass it on", time: then, elements: rows, pick: 2, p: 0.95),
+            TraceRecord(.outcome, text: "pass it on", time: then, answer: TraceRecord.done, steps: ["click Share"]),
+        ]
+        let taught = TraceEpisode.all(in: asked)[0].trainingRows
+        #expect(taught.count == 1)
+        #expect(taught.first?.prompt.contains("(send the note to someone else)") == true)
+        // Asked twice with the same rows and no description: two questions.
+        var twice = asked
+        twice[1].elements = rows
+        #expect(TraceEpisode.all(in: twice)[0].trainingRows.count == 2)
+    }
+
     @Test("A request that was stopped, a pick that was never clicked and a request cut short teach nothing")
     func noRows() {
         let episodes = TraceEpisode.all(in: story)

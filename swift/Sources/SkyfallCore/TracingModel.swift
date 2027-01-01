@@ -74,7 +74,10 @@ public final class TracingModel: Model, @unchecked Sendable {
         log.record(TraceRecord(
             kind, text: task,
             // The other order is of the same rows; the decide before it has them.
-            elements: kind == .decide ? shown.candidates.map { TraceElement(role: $0.role, label: $0.label) } : nil,
+            elements: kind == .decide
+                ? zip(shown.candidates, shown.indices).map { candidate, index in
+                    TraceElement(role: candidate.role, label: candidate.label, hint: elements[index].hint)
+                } : nil,
             pick: result.index.flatMap { shown.indices.firstIndex(of: $0) }, p: result.p
         ))
     }

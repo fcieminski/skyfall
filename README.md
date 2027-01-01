@@ -600,8 +600,9 @@ read:
 
 - **request:** your words and the app in front.
 - **route, decide, shuffled, verify:** the kind of step the model chose; the controls
-  it was shown, in the order of the prompt, and its pick; its pick from the same
-  controls in another order; whether it thought a control does what was asked.
+  it was shown, in the order of the prompt and with what the prompt said they do, and
+  its pick; its pick from the same controls in another order; whether it thought a
+  control does what was asked.
 - **outcome:** how the request ended, the steps done, and the controls you clicked
   yourself while it was paused.
 
@@ -614,7 +615,8 @@ deletes it. The steps of a coding agent are not traced.
 `skyfall traces summary` counts how requests ended, for all apps and for each: left
 to finish, corrected by your own click, or ended another way, and how often the same
 controls in another order gave another pick. `skyfall traces export` writes rows for
-a fine-tune, in the decide prompt the model is trained on (`Traces.swift`):
+a fine-tune, in the decide prompt the model is given (`Traces.swift`). A pick that was
+asked for once more by names alone is one row:
 
 - A pick that Skyfall clicked in a request you let finish counts as right. That is
   weak evidence: not stopping is not the same as agreeing.
