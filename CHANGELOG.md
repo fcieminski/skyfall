@@ -39,6 +39,11 @@
   model's pick, into rows for a fine-tune. `skyfall traces replay` asks a model the same
   questions again: it shows whether another model file, or the prompt without the
   descriptions of controls, does better on your own screens.
+- **Fix:** building your own copy no longer fails to sign it with "Skyfall Local Development:
+  ambiguous". That happened after `scripts/setup_local_codesign.sh` was stopped at the
+  question about trusting the certificate and then run again: the keychain then had two
+  certificates of that name. The build now picks the trusted one, and the setup finishes
+  trusting the certificate that is there instead of making another.
 - **Connect T3 Code in Settings › Agents:** Skyfall detects T3 Code on this Mac and adds or
   removes its `mcpServers.skyfall` stdio entry in `~/.t3/userdata/settings.json` (respecting
   `T3CODE_HOME`), keeping unrelated settings and permissions untouched.

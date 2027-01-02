@@ -223,7 +223,11 @@ if [[ -z "$sign_identity" ]]; then
 	[[ -n "$sign_identity" ]] && echo "    using the keychain's Developer ID identity"
 fi
 if [[ -z "$sign_identity" ]] && printf '%s\n' "$identities" | grep -Fq "\"$local_identity\""; then
-	sign_identity="$local_identity"
+	# By its hash, not its name: a setup that stopped at the trust question
+	# leaves a certificate of the same name behind, and codesign refuses a
+	# name that two certificates have.
+	sign_identity="$(printf '%s\n' "$identities" |
+		awk -v name="\"$local_identity\"" 'index($0, name) { print $2 }' | sort | head -1)"
 	echo "    using persistent local signing identity"
 fi
 [[ -n "$sign_identity" ]] || echo "    no signing identity found: ad-hoc (privacy grants reset on every rebuild)"
