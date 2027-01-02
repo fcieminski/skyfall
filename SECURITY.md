@@ -31,6 +31,12 @@ and no network use except model downloads and update checks.
 | Screen Recording | Capture frames for vision grounding | Vision grounds nothing; the tree path still works |
 | Microphone | The voice path (optional) | Typed requests still work |
 
+**Asking before it starts** is off until the person turns it on (Settings › General ›
+Startup). With it, every launch first says what Skyfall is about to use and waits for a
+click on Start. Until then nothing watches the keyboard and the mouse, the microphone is
+not opened and no screen is read; Quit ends it. A copy that takes over from a running one,
+as after an update or a relaunch the person chose, is not asked again.
+
 ## Model integrity
 
 - Every downloaded artifact is verified against the SHA-256 pinned in

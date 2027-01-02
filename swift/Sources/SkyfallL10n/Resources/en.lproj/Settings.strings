@@ -253,6 +253,8 @@
 "reply.voice" = "Voice";
 "reply.voice.detail" = "For replies in %@. Other languages stay automatic.";
 "reply.voice.label" = "%@%@ · %@";
+"startup.ask" = "Ask before Skyfall starts";
+"startup.ask.detail" = "Every time Skyfall is opened, also at login, after a restart or by another program, it first says what it will use and waits for you to click Start. Until then it reads nothing, hears nothing and does nothing.";
 "startup.disabled" = "Turned off in System Settings › General › Login Items.";
 "startup.error" = "macOS did not change it: %@";
 "startup.login" = "Start at login";

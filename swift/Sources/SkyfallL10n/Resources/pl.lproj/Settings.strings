@@ -253,6 +253,8 @@
 "reply.voice" = "Głos";
 "reply.voice.detail" = "Do odpowiedzi w języku: %@. Inne języki – automatycznie.";
 "reply.voice.label" = "%@%@ · %@";
+"startup.ask" = "Pytaj przed uruchomieniem Skyfall";
+"startup.ask.detail" = "Przy każdym otwarciu, także przy logowaniu, po restarcie lub przez inny program, Skyfall najpierw mówi, czego będzie używać, i czeka, aż klikniesz Start. Do tego czasu niczego nie odczytuje, nie słucha i nie robi.";
 "startup.disabled" = "Wyłączone w menu Ustawienia systemowe › Ogólne › Rzeczy otwierane podczas logowania.";
 "startup.error" = "macOS nie wprowadził zmiany: %@";
 "startup.login" = "Uruchamiaj podczas logowania";

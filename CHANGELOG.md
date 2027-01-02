@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Ask before Skyfall starts:** a new switch in Settings › General › Startup, off until you
+  turn it on. With it, every time Skyfall is opened, also at login, when macOS reopens your
+  apps after a restart or when another program opens it, it first says what it is about to
+  use (the screen, your apps, and the microphone as you set it) and does nothing until you
+  click Start: it watches no keys, hears nothing and reads nothing. Return does not choose
+  Start, so typing somewhere else cannot start it.
 - **Finds controls by what the app says they do:** many apps describe a button in its
   tooltip ("Show or hide the sidebar"). Skyfall now tells the model that beside the name,
   so a request that does not use the name can still find the control. Not for Finder, Notes,

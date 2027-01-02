@@ -253,6 +253,8 @@
 "reply.voice" = "声音";
 "reply.voice.detail" = "用于%@回复，其他语言仍自动选择。";
 "reply.voice.label" = "%@%@ · %@";
+"startup.ask" = "启动 Skyfall 前先询问";
+"startup.ask.detail" = "每次打开 Skyfall（包括登录时、重新启动后或由其他程序打开），它都会先说明将使用什么，并等你点按“开始”。在此之前，它不会读取、收听或执行任何内容。";
 "startup.disabled" = "已在“系统设置”›“通用”›“登录项”中关闭。";
 "startup.error" = "macOS 未能更改此设置，%@";
 "startup.login" = "登录时启动";
