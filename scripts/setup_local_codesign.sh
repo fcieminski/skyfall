@@ -20,6 +20,22 @@ certificate="$temporary_directory/skyfall-local-codesign.crt"
 identity_bundle="$temporary_directory/skyfall-local-codesign.p12"
 bundle_password="$(openssl rand -hex 24)"
 
+# A run that stopped at the trust question left the certificate in the keychain
+# without its trust. Trust that one: a second certificate of the same name
+# would make the name ambiguous to codesign.
+if security find-certificate -c "$identity_name" -p "$keychain" >"$certificate" 2>/dev/null &&
+	[[ -s "$certificate" ]]; then
+	echo "==> trusting the $identity_name certificate already in $keychain"
+	security add-trusted-cert -r trustRoot -p codeSign -k "$keychain" "$certificate"
+	if security find-identity -v -p codesigning 2>/dev/null | grep -Fq "\"$identity_name\""; then
+		echo "==> ready: $identity_name"
+		exit 0
+	fi
+	echo "the $identity_name certificate in $keychain has no private key to sign with:" >&2
+	echo "delete it in Keychain Access and run this again" >&2
+	exit 1
+fi
+
 echo "==> generating a local-only signing certificate"
 openssl req -x509 -newkey rsa:3072 -nodes -days 3650 \
 	-subj "/CN=$identity_name" \

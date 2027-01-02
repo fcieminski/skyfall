@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fix:** building your own copy no longer fails to sign it with "Skyfall Local Development:
+  ambiguous". That happened after `scripts/setup_local_codesign.sh` was stopped at the
+  question about trusting the certificate and then run again: the keychain then had two
+  certificates of that name. The build now picks the trusted one, and the setup finishes
+  trusting the certificate that is there instead of making another.
 - **Connect T3 Code in Settings › Agents:** Skyfall detects T3 Code on this Mac and adds or
   removes its `mcpServers.skyfall` stdio entry in `~/.t3/userdata/settings.json` (respecting
   `T3CODE_HOME`), keeping unrelated settings and permissions untouched.
