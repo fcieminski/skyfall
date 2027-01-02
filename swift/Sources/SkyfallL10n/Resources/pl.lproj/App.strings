@@ -1,4 +1,12 @@
 // Menu bar
+"launch.mic.handsFree" = "Mikrofon jest włączony przez cały czas, a wszystko, co zostanie powiedziane, jest traktowane jako polecenie.";
+"launch.mic.holdToTalk" = "Mikrofon jest włączony tylko wtedy, gdy trzymasz klawisz mówienia.";
+"launch.mic.off" = "Mikrofon jest wyłączony.";
+"launch.mic.wakePhrase" = "Mikrofon jest włączony przez cały czas, a Skyfall wykonuje to, co padnie po „Hey Skyfall”.";
+"launch.start" = "Start";
+"launch.title" = "Skyfall zaraz się uruchomi";
+"launch.uses" = "Gdy działa, Skyfall może odczytywać to, co jest na ekranie, oraz klikać i pisać w Twoich aplikacjach.";
+"launch.waits" = "Dopóki nie klikniesz Start, nic nie jest odczytywane, słuchane ani wykonywane.";
 "menu.toggleBar" = "Pokaż/ukryj pasek";
 "menu.reset" = "Przywróć położenie paska";
 "menu.policy" = "Gdy Skyfall znajdzie czynność";

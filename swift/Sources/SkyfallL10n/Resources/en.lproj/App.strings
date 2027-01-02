@@ -1,4 +1,12 @@
 // Menu bar
+"launch.mic.handsFree" = "The microphone is on the whole time, and everything said is taken as a request.";
+"launch.mic.holdToTalk" = "The microphone is on only while you hold the key to talk.";
+"launch.mic.off" = "The microphone is off.";
+"launch.mic.wakePhrase" = "The microphone is on the whole time, and Skyfall acts on what follows “Hey Skyfall”.";
+"launch.start" = "Start";
+"launch.title" = "Skyfall is about to start";
+"launch.uses" = "While it runs, Skyfall can read what is on your screen, and can click and type in your apps.";
+"launch.waits" = "Nothing is read, heard or done until you click Start.";
 "menu.toggleBar" = "Show/Hide bar";
 "menu.reset" = "Reset HUD position";
 "menu.policy" = "When Skyfall finds an action";

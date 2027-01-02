@@ -1,4 +1,12 @@
 // Menu bar
+"launch.mic.handsFree" = "마이크가 계속 켜져 있으며, 들리는 모든 말을 요청으로 받아들입니다.";
+"launch.mic.holdToTalk" = "말하기 키를 누르고 있는 동안에만 마이크가 켜집니다.";
+"launch.mic.off" = "마이크는 꺼져 있습니다.";
+"launch.mic.wakePhrase" = "마이크가 계속 켜져 있으며, Skyfall은 “Hey Skyfall” 다음에 나오는 말만 실행합니다.";
+"launch.start" = "시작";
+"launch.title" = "Skyfall이 곧 시작됩니다";
+"launch.uses" = "실행되는 동안 Skyfall은 화면에 있는 내용을 읽고 앱에서 클릭하고 입력할 수 있습니다.";
+"launch.waits" = "시작을 클릭하기 전에는 아무것도 읽거나 듣거나 실행하지 않습니다.";
 "menu.toggleBar" = "막대 보기/가리기";
 "menu.reset" = "막대 위치 재설정";
 "menu.policy" = "할 일을 찾았을 때";

@@ -238,6 +238,8 @@
 "reply.voice" = "음성";
 "reply.voice.detail" = "%@ 답변에 사용합니다. 다른 언어는 자동으로 선택됩니다.";
 "reply.voice.label" = "%@%@ · %@";
+"startup.ask" = "Skyfall을 시작하기 전에 묻기";
+"startup.ask.detail" = "Skyfall을 열 때마다(로그인 시, 재시동 후 또는 다른 프로그램이 열 때 포함) 먼저 무엇을 사용할지 알려 주고 시작을 클릭할 때까지 기다립니다. 그때까지는 아무것도 읽거나 듣거나 실행하지 않습니다.";
 "startup.disabled" = "시스템 설정 › 일반 › 로그인 항목에서 꺼져 있습니다.";
 "startup.error" = "macOS가 변경하지 못했습니다: %@";
 "startup.login" = "로그인할 때 시작";

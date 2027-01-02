@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Ask before Skyfall starts:** a new switch in Settings › General › Startup, off until you
+  turn it on. With it, every time Skyfall is opened, also at login, when macOS reopens your
+  apps after a restart or when another program opens it, it first says what it is about to
+  use (the screen, your apps, and the microphone as you set it) and does nothing until you
+  click Start: it watches no keys, hears nothing and reads nothing. Return does not choose
+  Start, so typing somewhere else cannot start it.
 - **Connect T3 Code in Settings › Agents:** Skyfall detects T3 Code on this Mac and adds or
   removes its `mcpServers.skyfall` stdio entry in `~/.t3/userdata/settings.json` (respecting
   `T3CODE_HOME`), keeping unrelated settings and permissions untouched.

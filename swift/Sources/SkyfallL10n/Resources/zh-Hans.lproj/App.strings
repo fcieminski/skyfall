@@ -1,4 +1,12 @@
 // Menu bar
+"launch.mic.handsFree" = "麦克风会一直开启，听到的每句话都会被当作请求。";
+"launch.mic.holdToTalk" = "只有在你按住说话键时，麦克风才会开启。";
+"launch.mic.off" = "麦克风已关闭。";
+"launch.mic.wakePhrase" = "麦克风会一直开启，Skyfall 只执行“Hey Skyfall”之后说的话。";
+"launch.start" = "开始";
+"launch.title" = "Skyfall 即将启动";
+"launch.uses" = "运行期间，Skyfall 可以读取屏幕上的内容，并在你的 App 中点按和输入。";
+"launch.waits" = "在你点按“开始”之前，不会读取、收听或执行任何内容。";
 "menu.toggleBar" = "显示或隐藏悬浮栏";
 "menu.reset" = "还原悬浮栏位置";
 "menu.policy" = "Skyfall 找到可执行的操作时";

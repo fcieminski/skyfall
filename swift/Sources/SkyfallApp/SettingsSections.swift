@@ -37,6 +37,7 @@ struct StartAtLoginSection: View {
     let state: OnboardingState
     @State private var status = LoginItem.status
     @State private var problem: String?
+    @State private var asksAtLaunch = LaunchNotice.isOn()
 
     var body: some View {
         Section(l10n.string("startup.title", table: .settings)) {
@@ -45,6 +46,16 @@ struct StartAtLoginSection: View {
                 if status == .needsApproval {
                     Text(l10n.string("startup.disabled", table: .settings))
                 }
+            }
+            Toggle(isOn: Binding(
+                get: { asksAtLaunch },
+                set: {
+                    asksAtLaunch = $0
+                    UserDefaults.standard.set($0, forKey: LaunchNotice.key)
+                }
+            )) {
+                Text(l10n.string("startup.ask", table: .settings))
+                Text(l10n.string("startup.ask.detail", table: .settings))
             }
             if status == .needsApproval {
                 Button(l10n.string("startup.open", table: .settings)) { LoginItem.openSystemSettings() }

@@ -1139,7 +1139,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The mock runs do not listen, click or serve agents.
-        if demo || focusTest || autopilot || singleCopy.claim() { return start() }
+        if demo || focusTest || autopilot { return start() }
+        if singleCopy.claim() {
+            // Before anything listens, reads or acts. A copy that takes over
+            // from a running one is not asked: the person chose that update.
+            if LaunchNotice.isOn(), !LaunchNotice.confirms(l10n: l10n) { return NSApp.terminate(nil) }
+            return start()
+        }
         // Returns first: an update waits for the new copy to finish launching
         // before the old one quits.
         Task { @MainActor in
